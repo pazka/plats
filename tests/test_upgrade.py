@@ -125,10 +125,13 @@ def test_new_hashes_are_argon2id():
 
 def test_totp_is_rfc6238_with_a_fixed_secret(conn):
     # Fixed secret + fixed time: pyotp must still produce the same code, and the app must accept it once.
-    secret, at = "JBSWY3DPEHPK3PXP", 1_700_000_000
-    assert pyotp.TOTP(secret).at(at) == "324550"
-    assert auth.verify_totp(conn, secret, "324550", now=at)
-    assert not auth.verify_totp(conn, secret, "324550", now=at)  # replay
+    # Secret and code are the SHA-1 test vector of RFC 6238 Appendix B (ASCII "12345678901234567890",
+    # T = 1111111109 -> 07081804, 6 digits 081804). 160 bits, like pyotp.random_base32() in set-admin;
+    # pyotp >= 2.12 refuses secrets under 112 bits, so the former 80-bit example secret cannot be used.
+    secret, at = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 1_111_111_109
+    assert pyotp.TOTP(secret).at(at) == "081804"
+    assert auth.verify_totp(conn, secret, "081804", now=at)
+    assert not auth.verify_totp(conn, secret, "081804", now=at)  # replay
     assert not auth.verify_totp(conn, secret, "000000", now=at + 600)
 
 
