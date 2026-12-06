@@ -49,6 +49,15 @@ migrations 1→2.
 Regenerate the schema snapshot only together with a new migration:
 `UPDATE_SCHEMA_SNAPSHOT=1 python -m pytest tests/test_upgrade.py`.
 
+The look (2026-12-06, bistro redesign) is pinned where it carries a rule: `tests/test_misc.py` checks that the
+stylesheet loads nothing from outside (`url()` = data URI or a `.woff2` under `/static/fonts/`, served with
+its OFL licence), that public pages do not load the category colours and that the result names no category
+class or emoji (a colour would steer the answer like an emoji would), the five numbered stamps of the loyalty
+card across a milestone, and the server-rendered receipt rows and slip of the no-JS path. `e2e/browser.cjs`
+checks in a browser: the font really loads, answer lines have no background and one ink, the pen loop
+surrounds the chosen label, receipt row and bar, stamps (none for a skip, card turned at 5), the slip on a
+phone with the whole question in one screen, no animation at all under `prefers-reduced-motion`.
+
 `tests/test_logging.py` pins the logging standard (hosh-management AGENTS.md §11): the `startup` and
 `shutdown` lines (fields, no secret value), one `error` line with `err` {type, message, stack} and the route
 template (never the raw path) on an unhandled exception, which requests are logged at info+ (5xx, admin 4xx,
@@ -88,9 +97,9 @@ block. Turn animations off (`prefers-reduced-motion: reduce`, already honoured b
 
 | # | Use case | Steps to reach it | Notes |
 |---|---|---|---|
-| P1 | Play: first question | `GET /` with a fresh visitor cookie | dish card, category buttons with `kbd` hints (hidden on touch), skip; **live**; dark |
-| P2 | Play: after an answer | P1, click a category (also the no-JS `POST /voter` path) | `?apres=<slug>`: "x % ont répondu comme toi" panel + distribution bars, next dish |
-| P3 | Play: reward reached | answer 5 dishes (`SMALL` milestone "Bien joué !"), 25 ("SUPER !", palette `neon`), 30 (first badge "🥄 Commis de cuisine"; 45 seeded dishes are enough), see `app/rewards.py` | reward rendered by `static/app.js`; animations off |
+| P1 | Play: first question | `GET /` with a fresh visitor cookie | slate with the dish, menu lines with dotted leaders and `kbd` hints (both hidden on touch), skip, empty loyalty card; **live**; dark |
+| P2 | Play: after an answer | P1, click a category (also the no-JS `POST /voter` path) | `?apres=<slug>`: receipt "L'addition" ("x % ont répondu comme toi" + one row per category chosen), one stamp on the loyalty card, next dish; under 900 px the short slip "x % comme toi" on the slate and the receipt below the menu |
+| P3 | Play: reward reached | answer 5 dishes (`SMALL` milestone "Bien joué !"), 25 ("SUPER !", palette `neon`), 30 (first badge "🥄 Commis de cuisine"; 45 seeded dishes are enough), see `app/rewards.py` | rubber stamp rendered by `static/app.js`, loyalty card turned to the next five numbers; animations off |
 | P4 | Play: no question left | visitor who has answered or skipped every active dish (or an empty catalogue) | `#end` section shown, dish card hidden |
 | P5 | Play: dish with an image and credit | dish with `image`, `image_author` and licence set (admin edit) | `figure` + `figcaption` |
 | B1 | Browse: list A→Z | `GET /plats` | count line, chips with top category, pagination (45 dishes > 1 page); **live** |
@@ -136,6 +145,8 @@ How it works:
   DevTools protocol (Node built-ins only, no package). Each case is shot full page at 1400 / 1024 / 390 wide
   (viewport height 900, dark where marked), animations and transitions off. 1400 and 1024 are shot in a
   Chrome with a mouse (`hover: hover`, so the play page's key hints show), 390 in a touch Chrome without one.
+  Every shot waits for `document.fonts.ready`: the display face (Abril Fatface, `app/static/fonts/`) is a
+  web font and the fallback face must never be compared.
 - Masks (`visual/cases.mjs`): P1's dish title, description and region are replaced by fixed text and the
   region is always shown (the server picks the dish at random); F3 hides `#pow-status`. S1 is the empty
   seed, so its "par jour" block has no date in it. Below 900 px the page background of a full-page shot

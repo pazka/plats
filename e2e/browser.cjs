@@ -95,14 +95,47 @@ const flash = (page) => page.textContent(".flash, .alert").catch(() => "");
     check((await count(play)) === 1, "count = 1");
     const width = await play.$eval("#meter-fill", (e) => e.style.width);
     check(width && width !== "0%", `progress meter filled (${width})`);
+    // --hue is animated (registered property, 1.2 s): read it once it has settled
+    await play.waitForFunction(() => document.documentElement.style.getPropertyValue("--hue") !== "");
+    await play.waitForTimeout(1500);
     const hue1 = await play.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hue").trim());
     check(hue0 !== hue1, `theme hue drifted (${hue0} → ${hue1})`);
+    check(parseFloat(hue0) === 355 && parseFloat(hue1) === 378, "the tablecloth turns forward by one step (hue not wrapped back)");
+  });
+
+  await step("the look: menu lines without colour, receipt, loyalty card, pen, self-hosted font", async () => {
+    check(await play.evaluate(() => document.fonts.check('24px "Abril Fatface"')), "display font loaded from /static");
+    const bgs = await play.$$eval(".cats button.cat", (els) => els.map((e) => getComputedStyle(e).backgroundColor));
+    check(bgs.every((b) => b === "rgba(0, 0, 0, 0)"), `no colour behind the answer lines (${[...new Set(bgs)].join(", ")})`);
+    const inks = await play.$$eval(".cats button.cat", (els) => els.map((e) => getComputedStyle(e).color));
+    check(new Set(inks).size === 1, "every answer line has the same ink");
+    check((await play.locator(".meter .stamp").count()) === 5 && (await play.locator(".meter .stamp.on").count()) === 1,
+      "loyalty card: 5 stamps, 1 earned");
+    const rows = await play.$$eval("#result .mini-dist li", (els) => els.map((e) => [e.className, e.querySelector(".name").textContent,
+      e.querySelector(".bar").style.width, getComputedStyle(e.querySelector(".bar")).backgroundColor]));
+    check(rows.length === 1 && rows[0][0] === "mine" && rows[0][1] === "Tarte" && rows[0][2] === "100%",
+      `receipt row: my answer, its share as a bar (${JSON.stringify(rows)})`);
+    check(await play.evaluate(() => getComputedStyle(document.querySelector("#result")).maskImage !== "none"),
+      "result printed as a receipt (torn edge)");
+    check(await play.evaluate(() => document.querySelector("#pen").classList.contains("draw")
+      && document.querySelector("#pen path").getAttribute("d").startsWith("M")), "pen loop drawn around the chosen line");
+    const pen = await play.evaluate(() => {
+      const a = document.querySelector("#pen").getBoundingClientRect();
+      const b = document.querySelector("button.cat-tarte .label").getBoundingClientRect();
+      return a.left <= b.left && a.right >= b.right && a.top <= b.top && a.bottom >= b.bottom;
+    });
+    check(pen, "the loop surrounds the label of the answer given");
+    check(await play.evaluate(() => !document.querySelector("#slip").hidden && document.querySelector("#slip").textContent.includes("100 % comme toi")),
+      "short result slip filled");
+    check(!(await play.isVisible("#slip")), "slip not shown on a wide screen (the receipt is)");
   });
 
   await step("skip (key P) is not a vote", async () => {
     await answer(play, "p");
     check((await count(play)) === 1, "count still 1 after skip");
     check((await play.textContent("#result")).includes("Pas de souci"), "skip acknowledged");
+    check(await play.evaluate(() => document.querySelector("#slip").hidden), "no slip after a skip");
+    check((await play.locator(".meter .stamp.on").count()) === 1, "a skip earns no stamp");
   });
 
   await step("milestone at 5, persistence across reload", async () => {
@@ -111,8 +144,14 @@ const flash = (page) => page.textContent(".flash, .alert").catch(() => "");
     check(await play.isVisible("#milestone"), "milestone overlay visible");
     check((await play.textContent("#milestone-title")).includes("Bien joué"), "« Bien joué ! » at 5");
     await shot(play, "01-milestone-5");
+    check((await play.locator(".meter .stamp.on").count()) === 5, "fifth stamp lands before the card is turned");
+    await play.waitForFunction(() => document.querySelectorAll(".meter .stamp.on").length === 0, null, { timeout: 5000 });
+    const next = await play.$$eval(".meter .stamp", (els) => els.map((e) => e.textContent).join(","));
+    check(next === "6,7,8,9,10" && (await play.textContent("#next-stop")) === "10", `card turned for the next five (${next})`);
     await play.reload();
     check((await count(play)) === 5, "count persists after reload");
+    check((await play.$$eval(".meter .stamp", (els) => els.map((e) => e.textContent).join(","))) === "6,7,8,9,10",
+      "the turned card is what the server renders");
   });
 
   await step("SUPER ! at 25, GÉNIAL + badge at 30", async () => {
@@ -141,6 +180,13 @@ const flash = (page) => page.textContent(".flash, .alert").catch(() => "");
     await p.goto("/");
     for (let i = 0; i < 5; i++) await answer(p, String(i + 1));
     check(await p.isVisible("#milestone"), "milestone still shown as text");
+    const moving = await p.evaluate(() => [".slate", ".cat", "#result", "#milestone", ".stamp", "#meter-card"].map((s) => {
+      const e = document.querySelector(s);
+      return getComputedStyle(e).animationName + "/" + getComputedStyle(e, "::after").animationName;
+    }));
+    check(moving.every((m) => m === "none/none"), `no animation at all (${moving.join(" ")})`);
+    check((await p.$$eval(".meter .stamp", (els) => els.map((e) => e.textContent).join(","))) === "6,7,8,9,10",
+      "loyalty card turned at once, without the flip");
     check(await p.evaluate(() => document.body.classList.contains("pulse") || document.body.classList.contains("pulse-big")),
       "colour pulse instead of motion");
     await p.context().close();
@@ -154,6 +200,8 @@ const flash = (page) => page.textContent(".flash, .alert").catch(() => "");
     await p.click("button.cat-soupe");
     await p.waitForURL(/apres=/);
     check((await p.textContent("#result")).includes("ont répondu comme toi"), "result page after a form POST");
+    check((await p.locator("#result .mini-dist li .name").allTextContents()).includes("Soupe"), "receipt row rendered by the server");
+    check((await p.locator(".meter .stamp.on").count()) === 1, "stamp rendered by the server");
     await p.waitForTimeout(700);
     await p.click("button.skip");
     await p.waitForURL((u) => u.pathname === "/" && !u.search.includes("apres"));
@@ -172,6 +220,12 @@ const flash = (page) => page.textContent(".flash, .alert").catch(() => "");
       check(over <= 0, `${url}: no overflow (${over}px)`);
     }
     await p.goto("/");
+    await p.waitForTimeout(700);
+    await p.tap("button.cat-pain");
+    await p.waitForFunction(() => !document.querySelector("#slip").hidden);
+    check(await p.isVisible("#slip"), "phone: the short result is stuck on the slate");
+    const fold = await p.evaluate(() => document.querySelector("button.skip").getBoundingClientRect().bottom);
+    check(fold <= 844, `phone: slate, every answer and the skip fit one screen (${Math.round(fold)}px)`);
     await shot(p, "05-mobile-home", true);
     await p.context().close();
   });
@@ -179,8 +233,10 @@ const flash = (page) => page.textContent(".flash, .alert").catch(() => "");
   await step("dark mode", async () => {
     const p = await newPage(browser, "dark", { colorScheme: "dark", viewport: { width: 1000, height: 900 } });
     await p.goto("/");
-    const bg = await p.evaluate(() => getComputedStyle(document.querySelector(".dish-card")).backgroundColor);
-    check(bg !== "rgb(255, 255, 255)", `dark card background (${bg})`);
+    const bg = await p.evaluate(() => getComputedStyle(document.querySelector(".sheet")).backgroundColor);
+    check(bg === "rgb(30, 32, 34)", `dark paper (${bg})`);
+    const ink = await p.evaluate(() => getComputedStyle(document.querySelector("button.cat")).color);
+    check(ink === "rgb(240, 239, 233)", `light ink on it (${ink})`);
     await shot(p, "06-dark-home");
     await p.goto("/stats");
     await shot(p, "07-dark-stats", true);

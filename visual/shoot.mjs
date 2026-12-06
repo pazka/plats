@@ -61,6 +61,8 @@ async function shoot(c, width, dark) {
     window.scrollTo(0, 0);
     return true;
   })()`);
+  // the display font is a web font (self-hosted, font-display: swap): never shoot the fallback face
+  await p.evaluate("document.fonts.ready.then(() => true)");
   await p.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))");
   const { data } = await p.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, fromSurface: true });
   const errors = [...p.errors];

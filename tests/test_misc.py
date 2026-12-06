@@ -25,6 +25,20 @@ def test_no_external_resources_in_pages(client, dishes):
         assert "<script>" not in html  # no inline executable script
 
 
+def test_stylesheet_loads_nothing_from_outside(client):
+    """The display font is self-hosted: every url() of the stylesheet is a data: URI or a file under /static."""
+    import re
+    css = client.get("/static/style.css").text
+    urls = re.findall(r'url\(\s*"?([^")]+)"?\s*\)', css)
+    fonts = [u for u in urls if not u.startswith("data:")]
+    assert fonts and all(re.fullmatch(r"fonts/[a-z0-9-]+\.woff2", u) for u in fonts), fonts
+    assert "@import" not in css
+    for u in fonts:
+        r = client.get("/static/" + u)
+        assert r.status_code == 200 and r.content[:4] == b"wOF2", u
+    assert "SIL Open Font License" in client.get("/static/fonts/OFL-AbrilFatface.txt").text
+
+
 def test_healthz(client):
     body = client.get("/healthz").json()
     assert body["status"] == "ok" and body["categories"] == 10 and body["schema"] == 2
@@ -182,3 +196,49 @@ def test_answer_buttons_have_no_emoji(client, dishes):
     for _, name, _, emoji in seed_data.CATEGORIES + [seed_data.CATEGORY_SAUCISSE]:
         assert emoji not in form and name in form
     assert not re.search(r'class="emoji"', form)
+
+
+def test_answers_and_results_carry_no_category_colour(client, dishes, no_think):
+    """A colour would steer the answer like an emoji would: the public pages do not load the category
+    colours, and neither the answer lines nor the result rows are tied to one."""
+    for path in ("/", "/plats", "/stats", "/plat/cassoulet"):
+        assert "categories.css" not in client.get(path).text, path
+    q = client.get("/api/question").json()["next"]
+    r = client.post("/voter", data={"token": q["token"], "choice": "tarte"}, follow_redirects=True)
+    result = r.text[r.text.index('id="result"'):r.text.index('id="end"')]
+    assert "Tarte" in result and "cat-" not in result and "🥧" not in result
+
+
+def test_loyalty_card_shows_the_five_answers_to_the_next_milestone(app, client, dishes, no_think):
+    """Server-rendered progress: five numbered stamps, the ones already earned marked `on`."""
+    import re
+
+    def stamps(html):
+        return re.findall(r'<span class="stamp( on)?" aria-hidden="true">(\d+)</span>', html)
+
+    assert stamps(client.get("/").text) == [("", str(n)) for n in range(1, 6)]
+    for _ in range(2):
+        q = client.get("/api/question").json()["next"]
+        assert client.post("/api/vote", json={"token": q["token"], "choice": "tarte"}).status_code == 200
+    html = client.get("/").text
+    assert stamps(html) == [(" on", "1"), (" on", "2"), ("", "3"), ("", "4"), ("", "5")]
+    assert 'aria-valuenow="2"' in html and '<span id="count-word">réponses</span>' in html
+    for _ in range(3):
+        q = client.get("/api/question").json()["next"]
+        assert client.post("/api/vote", json={"token": q["token"], "choice": "soupe"}).status_code == 200
+    assert stamps(client.get("/").text) == [("", str(n)) for n in range(6, 11)]  # a new card after the milestone
+
+
+def test_result_after_a_form_post_is_a_receipt_with_a_slip(client, dishes, no_think):
+    """No-JS path: the result rows (name, share, bar) and the short slip on the slate are rendered by the server."""
+    import re
+    home = client.get("/").text
+    assert re.search(r'<p class="slip" id="slip" aria-hidden="true" hidden>\s*</p>', home)
+    assert '<span id="count-word">réponse</span>' in home
+    q = client.get("/api/question").json()["next"]
+    r = client.post("/voter", data={"token": q["token"], "choice": "gratin"}, follow_redirects=True)
+    assert re.search(r'<p class="slip" id="slip" aria-hidden="true"><strong>100 %</strong> comme toi</p>', r.text)
+    row = re.search(r'<li><span class="name">([^<]+)</span><span class="dots"></span><span>(\d+) %</span>'
+                    r'<span class="bar" data-pct="(\d+)"></span></li>', r.text)
+    assert row and row.groups() == ("Gratin", "100", "100")
+    assert "ont répondu comme toi" in r.text and "(Gratin)" in r.text
