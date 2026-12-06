@@ -66,6 +66,39 @@ async function answer(page, key) {
 const count = async (page) => parseInt(await page.textContent("#count"), 10);
 const shot = (page, name, full = false) => page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: full });
 const flash = (page) => page.textContent(".flash, .alert").catch(() => "");
+const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+// Words of the dish title that are drawn on more than one line (cut in the middle), for a given name.
+async function cutWords(page, name) {
+  await page.evaluate((n) => { document.getElementById("dish-title").textContent = n; }, name);
+  await page.waitForTimeout(40);
+  return page.evaluate(() => {
+    const text = document.getElementById("dish-title").firstChild;
+    const cut = [];
+    const re = /[^\s-]+-?/g; // a line may end at a space or after a hyphen
+    let m;
+    while ((m = re.exec(text.data))) {
+      const r = document.createRange();
+      r.setStart(text, m.index); r.setEnd(text, m.index + m[0].length);
+      if (r.getClientRects().length > 1) cut.push(m[0]);
+    }
+    return cut;
+  });
+}
+const LONG_NAMES = ["Bouillabaisse", "Flammekueche", "Bœuf bourguignon", "Hachis parmentier", "Ratatouille", "Gratin dauphinois",
+  "Cassoulet", "Croque-monsieur", "Pissaladière", "Andouillette", "Blanquette de veau", "Choucroute garnie", "Tartiflette",
+  "Profiteroles au chocolat", "Chateaubriand", "Champignons à la grecque", "Tripes à la mode de Caen", "Kouign-amann"];
+async function titlesKeptWhole(page, widths, label) {
+  for (const [w, h] of widths) {
+    await page.setViewportSize({ width: w, height: h });
+    const cut = [];
+    for (const name of LONG_NAMES) {
+      const words = await cutWords(page, name);
+      if (words.length) cut.push(`${name} (${words.join(", ")})`);
+    }
+    check(cut.length === 0, `${label} ${w} px: no word of a dish name is cut${cut.length ? " — cut: " + cut.join("; ") : ""}`);
+  }
+}
 
 (async () => {
   const browser = await chromium.launch({ args: (process.env.E2E_CHROMIUM_ARGS || "").split(";;").filter(Boolean) });
@@ -87,12 +120,23 @@ const flash = (page) => page.textContent(".flash, .alert").catch(() => "");
     check((await count(play)) === 0, "count starts at 0");
   });
 
+  let penDrawn = false, penAround = false;
   await step("first answer: result, meter, colour drift", async () => {
     const hue0 = await play.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hue").trim());
     await answer(play, "button.cat-tarte");
+    // the pen loop lasts 1.25 s: read it now, checked in the next step
+    penDrawn = await play.evaluate(() => document.querySelector("#pen").classList.contains("draw")
+      && getComputedStyle(document.querySelector("#pen")).display !== "none"
+      && document.querySelector("#pen path").getAttribute("d").startsWith("M"));
+    penAround = await play.evaluate(() => {
+      const a = document.querySelector("#pen").getBoundingClientRect();
+      const b = document.querySelector("button.cat-tarte .label").getBoundingClientRect();
+      return a.left <= b.left && a.right >= b.right && a.top <= b.top && a.bottom >= b.bottom;
+    });
     const res = await play.textContent("#result");
     check(/\d+ %/.test(res) && res.includes("ont répondu comme toi"), "« X % ont répondu comme toi » shown");
     check((await count(play)) === 1, "count = 1");
+    check((await play.textContent("#count-word")) === "réponse", "« 1 réponse », singular, written by the script");
     const width = await play.$eval("#meter-fill", (e) => e.style.width);
     check(width && width !== "0%", `progress meter filled (${width})`);
     // --hue is animated (registered property, 1.2 s): read it once it has settled
@@ -100,7 +144,7 @@ const flash = (page) => page.textContent(".flash, .alert").catch(() => "");
     await play.waitForTimeout(1500);
     const hue1 = await play.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--hue").trim());
     check(hue0 !== hue1, `theme hue drifted (${hue0} → ${hue1})`);
-    check(parseFloat(hue0) === 355 && parseFloat(hue1) === 378, "the tablecloth turns forward by one step (hue not wrapped back)");
+    check(parseFloat(hue0) === 355 && parseFloat(hue1) === 378, "the tablecloth turns forward by one step (355 → 378, not back through the wheel)");
   });
 
   await step("the look: menu lines without colour, receipt, loyalty card, pen, self-hosted font", async () => {
@@ -117,14 +161,13 @@ const flash = (page) => page.textContent(".flash, .alert").catch(() => "");
       `receipt row: my answer, its share as a bar (${JSON.stringify(rows)})`);
     check(await play.evaluate(() => getComputedStyle(document.querySelector("#result")).maskImage !== "none"),
       "result printed as a receipt (torn edge)");
-    check(await play.evaluate(() => document.querySelector("#pen").classList.contains("draw")
-      && document.querySelector("#pen path").getAttribute("d").startsWith("M")), "pen loop drawn around the chosen line");
-    const pen = await play.evaluate(() => {
-      const a = document.querySelector("#pen").getBoundingClientRect();
-      const b = document.querySelector("button.cat-tarte .label").getBoundingClientRect();
-      return a.left <= b.left && a.right >= b.right && a.top <= b.top && a.bottom >= b.bottom;
+    check(penDrawn, "pen loop drawn around the chosen line");
+    check(penAround, "the loop surrounds the label of the answer given");
+    const penAfter = await play.evaluate(() => {
+      const pen = document.querySelector("#pen");
+      return [pen.classList.contains("draw"), getComputedStyle(pen).display, pen.style.left, pen.style.top].join("|");
     });
-    check(pen, "the loop surrounds the label of the answer given");
+    check(penAfter === "false|none||", `once the loop has faded the pen is put away (${penAfter})`);
     check(await play.evaluate(() => !document.querySelector("#slip").hidden && document.querySelector("#slip").textContent.includes("100 % comme toi")),
       "short result slip filled");
     check(!(await play.isVisible("#slip")), "slip not shown on a wide screen (the receipt is)");
@@ -139,7 +182,9 @@ const flash = (page) => page.textContent(".flash, .alert").catch(() => "");
   });
 
   await step("milestone at 5, persistence across reload", async () => {
-    for (let i = 0; i < 4; i++) await answer(play, "1234567890"[i % 10]);
+    await answer(play, "1");
+    check((await count(play)) === 2 && (await play.textContent("#count-word")) === "réponses", "« 2 réponses », plural, after the second answer");
+    for (let i = 1; i < 4; i++) await answer(play, "1234567890"[i % 10]);
     check((await count(play)) === 5, "count = 5 (keyboard answers)");
     check(await play.isVisible("#milestone"), "milestone overlay visible");
     check((await play.textContent("#milestone-title")).includes("Bien joué"), "« Bien joué ! » at 5");
@@ -172,6 +217,102 @@ const flash = (page) => page.textContent(".flash, .alert").catch(() => "");
     const widths = await play.$$eval(".dist .bar", (els) => els.map((e) => e.style.width));
     check(widths.length >= 9 && widths.some((w) => w && w !== "0%"), "distribution bars drawn");
     await shot(play, "04-dish-page", true);
+  });
+
+  // ---------------------------------------------------------------- returning visitor, slow script
+  await step("a visitor who comes back: the tablecloth colour is set at once, not swept", async () => {
+    // same visitor (30 answers, palette néon); app.js arrives after the first paint, as on a slow network
+    const p = await play.context().newPage();
+    watch(p, "returning");
+    await p.addInitScript(() => {
+      window.__hues = [];
+      const t0 = performance.now();
+      const sample = () => {
+        if (document.documentElement) window.__hues.push(getComputedStyle(document.documentElement).getPropertyValue("--hue").trim());
+        if (performance.now() - t0 < 2200) requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    await p.route("**/static/app.js*", async (route) => { await new Promise((ok) => setTimeout(ok, 150)); await route.continue(); });
+    for (const url of ["/", "/plats", "/stats"]) {
+      await p.goto(url);
+      await p.waitForTimeout(2400);
+      const hues = await p.evaluate(() => [...new Set(window.__hues)]);
+      const last = parseFloat(hues[hues.length - 1]);
+      check(hues.length <= 2 && hues[0] === "355" && last === (355 + 30 * 37) % 360,
+        `${url}: --hue takes at most two values during the load (${hues.length}: ${hues.slice(0, 4).join(", ")}${hues.length > 4 ? "…" : ""})`);
+    }
+    await p.close();
+  });
+
+  // ---------------------------------------------------------------- dish names on the slate
+  await step("dish names are never cut in the middle of a word", async () => {
+    const p = await newPage(browser, "titles", { viewport: { width: 1400, height: 900 } });
+    await p.goto("/");
+    await p.evaluate(() => document.fonts.ready.then(() => true));
+    await titlesKeptWhole(p, [[1400, 900], [1280, 800], [1024, 768], [900, 800], [390, 844], [320, 640]], "at");
+    await p.context().close();
+    // without JavaScript the size comes from the stylesheet alone
+    const q = await newPage(browser, "titles-nojs", { viewport: { width: 1400, height: 900 }, javaScriptEnabled: false });
+    await q.goto("/");
+    await titlesKeptWhole(q, [[1400, 900], [1024, 768], [900, 800], [390, 844]], "without JS, at");
+    await q.context().close();
+  });
+
+  // ---------------------------------------------------------------- later palettes, dish with a photo
+  await step("palettes « or » and « cosmique », a dish with a photo (the server's answer is rewritten for these cases)", async () => {
+    // Reaching these for real takes 50 and 200 answers, and the seed has no photo: the reply of /api/vote
+    // is rewritten on its way to the page, the page code that handles it is the real one.
+    const PHOTO = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='320'%3E%3Crect width='480' height='320' fill='%23b5553c'/%3E%3C/svg%3E";
+    const p = await newPage(browser, "palettes", { viewport: { width: 1280, height: 800 } });
+    let rewrite = null;
+    await p.route("**/api/vote", async (route) => {
+      const resp = await route.fetch();
+      const body = await resp.json();
+      if (rewrite && body.ok) rewrite(body);
+      await new Promise((ok) => setTimeout(ok, 250));
+      await route.fulfill({ response: resp, json: body });
+    });
+    await p.goto("/");
+    const doodle = () => p.evaluate(() => getComputedStyle(document.querySelector(".slate"), "::before").display);
+    check((await doodle()) !== "none" && !(await p.isVisible("#dish-figure")), "dish without photo: fork and knife drawn on the slate");
+    const cases = [
+      ["or", { tier: "super", level: 5, title: "SUPER !" }],
+      ["cosmique", { tier: "genial", level: 40, title: "COSMIQUE !", subtitle: "200 réponses" }],
+    ];
+    for (const [palette, milestone] of cases) {
+      rewrite = (body) => {
+        body.reward.palette = palette;
+        body.reward.milestone = milestone;
+        if (body.next) Object.assign(body.next.dish, { image: PHOTO, image_author: "e2e", image_license: "CC0" });
+      };
+      await p.evaluate((pal) => document.documentElement.setAttribute("data-palette", pal), palette); // the burst at the click
+      await answer(p, "button.cat-gratin");
+      await p.waitForTimeout(150);
+      const fx = await p.evaluate(() => {
+        const c = document.getElementById("fx");
+        const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+        let drawn = 0, gold = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] < 200) continue;
+          drawn++;
+          if (d[i] > d[i + 2] + 40 && d[i + 1] > d[i + 2]) gold++;
+        }
+        return { drawn, gold };
+      });
+      const box = await p.getAttribute("#milestone", "class");
+      check((await p.getAttribute("html", "data-palette")) === palette && box.includes(`palette-${palette}`) && (await p.isVisible("#milestone")),
+        `palette « ${palette} »: theme and milestone stamp (${box})`);
+      if (palette === "or") check(fx.drawn > 200 && fx.gold / fx.drawn > 0.95, `palette « or »: gold flakes and stars fly (${fx.gold}/${fx.drawn} px gold)`);
+      else check(fx.drawn > 200 && fx.gold / fx.drawn < 0.9, `palette « cosmique »: stars and sprinkles of every colour fly (${fx.gold}/${fx.drawn} px gold)`);
+    }
+    await p.waitForFunction(() => { const i = document.querySelector("#dish-image"); return i.complete && i.naturalWidth > 0; });
+    check(await p.isVisible("#dish-figure"), "dish with a photo: the photo is on the slate");
+    check((await doodle()) === "none", "dish with a photo: nothing is drawn over it (no fork and knife)");
+    check((await cutWords(p, "Hachis parmentier")).length === 0, "dish with a photo: the name is still written whole");
+    await p.waitForTimeout(4500); // stamp and particles gone
+    await shot(p, "09-photo-on-slate");
+    await p.context().close();
   });
 
   // ---------------------------------------------------------------- reduced motion
@@ -228,6 +369,30 @@ const flash = (page) => page.textContent(".flash, .alert").catch(() => "");
     check(fold <= 844, `phone: slate, every answer and the skip fit one screen (${Math.round(fold)}px)`);
     await shot(p, "05-mobile-home", true);
     await p.context().close();
+  });
+
+  await step("phone turned after an answer: still no horizontal scroll", async () => {
+    const p = await newPage(browser, "rotate", { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
+    await p.goto("/");
+    await answer(p, "button.cat-saucisse");
+    await p.waitForTimeout(2500); // the pen loop is over
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.waitForTimeout(200);
+    check((await overflow(p)) <= 0, `landscape → portrait after the pen loop: no overflow (${await overflow(p)}px)`);
+    await p.setViewportSize({ width: 844, height: 390 });
+    await answer(p, "button.cat-saucisse");
+    await p.setViewportSize({ width: 390, height: 844 }); // while the loop is still drawn
+    await p.waitForTimeout(200);
+    check((await overflow(p)) <= 0, `landscape → portrait during the pen loop: no overflow (${await overflow(p)}px)`);
+    await p.context().close();
+    const d = await newPage(browser, "narrowed", { viewport: { width: 1400, height: 900 } });
+    await d.goto("/");
+    await answer(d, "button.cat-saucisse");
+    await d.waitForTimeout(2500);
+    await d.setViewportSize({ width: 390, height: 844 });
+    await d.waitForTimeout(200);
+    check((await overflow(d)) <= 0, `desktop window narrowed to 390 px after an answer: no overflow (${await overflow(d)}px)`);
+    await d.context().close();
   });
 
   await step("dark mode", async () => {

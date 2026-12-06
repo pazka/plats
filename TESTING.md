@@ -57,6 +57,19 @@ card across a milestone, and the server-rendered receipt rows and slip of the no
 checks in a browser: the font really loads, answer lines have no background and one ink, the pen loop
 surrounds the chosen label, receipt row and bar, stamps (none for a skip, card turned at 5), the slip on a
 phone with the whole question in one screen, no animation at all under `prefers-reduced-motion`.
+Added after the first QA round of that redesign (each of these fails on the code it was written against):
+- no word of a dish name is cut on the slate: 18 real long names at 1400, 1280, 1024, 900, 390 and 320 px, and
+  without JS at 1400, 1024, 900 and 390 px (the title is sized on its longest word: `--fit`, measured by
+  `app.js`, default in `style.css`);
+- a visitor who comes back with a late `app.js` (150 ms): `--hue` takes at most two values during the load
+  of `/`, `/plats` and `/stats` (the colour is animated for the step of a new answer only);
+- the pen is put away once its loop has faded, and turning a phone (or narrowing a window) after or during
+  the loop leaves no horizontal scroll;
+- "1 réponse" / "2 réponses" as written by the script;
+- palettes `or` and `cosmique` (theme, milestone stamp, what flies) and a dish with a photo (no fork and
+  knife drawn over it, name still whole). These need 50 and 200 answers and a photo the seed does not have:
+  the test rewrites the reply of `/api/vote` on its way to the page (palette, milestone, image of the next
+  dish); the page code that handles it is the real one. 162 checks in all.
 
 `tests/test_logging.py` pins the logging standard (hosh-management AGENTS.md §11): the `startup` and
 `shutdown` lines (fields, no secret value), one `error` line with `err` {type, message, stack} and the route
@@ -101,7 +114,7 @@ block. Turn animations off (`prefers-reduced-motion: reduce`, already honoured b
 | P2 | Play: after an answer | P1, click a category (also the no-JS `POST /voter` path) | `?apres=<slug>`: receipt "L'addition" ("x % ont répondu comme toi" + one row per category chosen), one stamp on the loyalty card, next dish; under 900 px the short slip "x % comme toi" on the slate and the receipt below the menu |
 | P3 | Play: reward reached | answer 5 dishes (`SMALL` milestone "Bien joué !"), 25 ("SUPER !", palette `neon`), 30 (first badge "🥄 Commis de cuisine"; 45 seeded dishes are enough), see `app/rewards.py` | rubber stamp rendered by `static/app.js`, loyalty card turned to the next five numbers; animations off |
 | P4 | Play: no question left | visitor who has answered or skipped every active dish (or an empty catalogue) | `#end` section shown, dish card hidden |
-| P5 | Play: dish with an image and credit | dish with `image`, `image_author` and licence set (admin edit) | `figure` + `figcaption` |
+| P5 | Play: dish with an image and credit | dish with `image`, `image_author` and licence set (admin edit) | `figure` + `figcaption` at the top of the slate; the chalk fork and knife is not drawn (it would sit on the photo) |
 | B1 | Browse: list A→Z | `GET /plats` | count line, chips with top category, pagination (45 dishes > 1 page); **live** |
 | B2 | Browse: page 2 | `GET /plats?page=2` | "← Précédent" link |
 | B3 | Browse: each sort | `GET /plats?tri=<key>` for every key of `services.SORTS` | keys `az`, `votes`, `consensus`, `dispute`, `recent`; note in the count line for `consensus`/`dispute` |

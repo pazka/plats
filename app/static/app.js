@@ -33,11 +33,18 @@
     cosmique: { sat: 100, light: 62, step: 71 }
   };
 
-  function applyTheme(reward) {
+  // --hue as it is set now (355 = the value in style.css)
+  var hueNow = 355;
+
+  // live = a new answer: the tablecloth turns forward to the new colour (animated by .hue-live, less
+  // than one turn of the wheel). Otherwise (page load) the colour is set at once.
+  function applyTheme(reward, live) {
     if (!reward) return;
     var p = PALETTES[reward.palette] || PALETTES.classique;
-    // not wrapped to 0-360: the tablecloth then always turns forward, by one step, when --hue is animated
-    var hue = 355 + reward.count * p.step;
+    var hue = (355 + reward.count * p.step) % 360;
+    if (live) hue = hueNow + (((hue - hueNow) % 360) + 360) % 360;
+    hueNow = hue;
+    root.classList.toggle("hue-live", !!live);
     root.style.setProperty("--hue", String(hue));
     root.style.setProperty("--sat", p.sat + "%");
     root.style.setProperty("--light", p.light + "%");
@@ -241,6 +248,7 @@
     var pen = $("pen");
     var label = btn && btn.querySelector(".label");
     if (!pen || !label || reduceMotion) return;
+    putPenAway();
     var host = pen.parentNode.getBoundingClientRect();
     var r = label.getBoundingClientRect();
     var w = r.width + 26, h = r.height + 14;
@@ -254,7 +262,30 @@
       for (var k = 0; k < 6; k += 2) d += " " + (PEN[i][k] * w).toFixed(1) + " " + (PEN[i][k + 1] * h).toFixed(1);
     }
     pen.firstChild.setAttribute("d", d);
-    pen.classList.remove("draw"); void pen.getBoundingClientRect(); pen.classList.add("draw");
+    void pen.getBoundingClientRect(); pen.classList.add("draw");
+  }
+  // Once the loop has faded (or when the layout changes) the pen leaves the page: it is placed in
+  // pixels and would otherwise stay where the answer was, also outside a narrower page.
+  function putPenAway() {
+    var pen = $("pen");
+    if (!pen) return;
+    pen.classList.remove("draw");
+    pen.style.left = ""; pen.style.top = "";
+  }
+
+  // The dish title is written as large as its longest word allows (style.css, .slate h1: --fit).
+  var ruler = document.createElement("canvas").getContext("2d");
+  function fitTitle() {
+    var title = $("dish-title");
+    if (!title || !ruler) return;
+    var cs = getComputedStyle(title);
+    ruler.font = cs.fontStyle + " " + cs.fontWeight + " 100px " + cs.fontFamily;
+    var widest = 0;
+    // a line can only end at a space or after a hyphen
+    title.textContent.replace(/-/g, "- ").split(/\s+/).forEach(function (word) {
+      widest = Math.max(widest, ruler.measureText(word).width);
+    });
+    if (widest) title.style.setProperty("--fit", (widest / 100 * 1.03).toFixed(3));
   }
 
   // ------------------------------------------------------------ the question loop
@@ -262,9 +293,17 @@
     var form = $("answer-form");
     var state = readState() || {};
     applyTheme(state.reward);
+    var title = $("dish-title");
+    if (title) {
+      fitTitle();
+      if (window.MutationObserver) new MutationObserver(fitTitle).observe(title, { childList: true, characterData: true, subtree: true });
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitTitle); // measured again with the real font
+    }
     if (!form) return;
     resize();
     window.addEventListener("resize", resize);
+    window.addEventListener("resize", putPenAway);
+    if ($("pen")) $("pen").addEventListener("animationend", function (e) { if (e.animationName === "pen-out") putPenAway(); });
 
     var MIN_THINK = 650;
     var shownAt = Date.now();
@@ -386,7 +425,7 @@
         if (res.status === 200 && body.ok) {
           renderResult(body);
           if (body.reward) {
-            applyTheme(body.reward);
+            applyTheme(body.reward, true);
             updateMeter(body.reward);
             celebrate(body.reward, origin);
           }

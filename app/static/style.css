@@ -48,8 +48,10 @@
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3.2 2.55'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   color-scheme: light;
-  transition: --hue 1.2s ease;
 }
+/* the tablecloth turns for the step of a new answer only (app.js sets .hue-live then): the colour a
+   visitor comes back to is set at once when the page loads */
+:root.hue-live { transition: --hue 1.2s ease; }
 @media (prefers-color-scheme: dark) {
   :root {
     --accent-ink: hsl(var(--hue), 85%, 76%);
@@ -198,6 +200,7 @@ h2 .muted { letter-spacing: 0.04em; text-transform: none; font-weight: 400; }
 /* the slate */
 .slate {
   grid-area: slate; position: relative; color: var(--chalk); padding: 26px 28px 30px;
+  container-type: inline-size; /* the title is sized on the width of the slate (cqi below) */
   background:
     radial-gradient(ellipse at 18% 22%, rgb(255 255 255 / 0.07), transparent 52%),
     radial-gradient(ellipse at 84% 80%, rgb(255 255 255 / 0.05), transparent 48%),
@@ -219,8 +222,17 @@ h2 .muted { letter-spacing: 0.04em; text-transform: none; font-weight: 400; }
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4v9c0 3 2 4 4 4.5V36M5 4v8M13 4v8M17 4v8c0 3-2 4.6-4 5'/%3E%3Cpath d='M30 36V4c-4 3-6 8-6 14 0 3 2 4 6 4'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4v9c0 3 2 4 4 4.5V36M5 4v8M13 4v8M17 4v8c0 3-2 4.6-4 5'/%3E%3Cpath d='M30 36V4c-4 3-6 8-6 14 0 3 2 4 6 4'/%3E%3C/svg%3E") center / contain no-repeat;
 }
+/* a dish with a photo: nothing is drawn over it */
+.slate:has(.dish-img:not([hidden]))::before { display: none; }
+.slate:has(.dish-img:not([hidden])) h1 { --doodle: 0px; }
 .slate h1 {
-  font-size: clamp(2.1rem, 6.4vw, 3.5rem); line-height: 1.02; margin: 0 0 0.3em; padding: 0 44px 0.22em 0;
+  /* No word of a dish name is cut: the title is as large as its longest word allows. --fit is the width
+     of that word in em: app.js measures it for the dish shown; without JS this value fits the widest
+     usual names ("Flammekueche" is 7.3). --doodle is the room kept for the fork and knife. A word that would need less
+     than 1.3rem is the only one still broken (overflow-wrap). */
+  --fit: 7.6; --doodle: 44px; --title-max: 3.5rem;
+  font-size: min(var(--title-max), max(1.3rem, calc((100cqi - var(--doodle)) / var(--fit))));
+  line-height: 1.02; margin: 0 0 0.3em; padding: 0 var(--doodle) 0.22em 0;
   color: var(--chalk); overflow-wrap: anywhere;
   -webkit-mask: var(--grain); mask: var(--grain);
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 12' preserveAspectRatio='none' fill='none' stroke='%23f4f2ea' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M3 7c40-5 78 4 120-1s96-4 174 1'/%3E%3C/svg%3E") left bottom / min(100%, 300px) 10px no-repeat;
@@ -284,11 +296,11 @@ h2 .muted { letter-spacing: 0.04em; text-transform: none; font-weight: 400; }
 .cat:disabled { cursor: wait; opacity: 0.5; }
 .cat:focus-visible { outline: 3px solid var(--focus); outline-offset: 0; }
 .pen { /* the waiter's pen circling the chosen line */
-  position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; opacity: 0;
+  display: none; position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; opacity: 0;
   fill: none; stroke: var(--accent-ink); stroke-width: 2.6; stroke-linecap: round;
 }
 .pen path { stroke-dasharray: 1; stroke-dashoffset: 0; }
-.pen.draw { opacity: 1; animation: pen-out 0.3s 0.95s ease-in forwards; }
+.pen.draw { display: block; opacity: 1; animation: pen-out 0.3s 0.95s ease-in forwards; }
 .pen.draw path { animation: pen-draw 0.42s cubic-bezier(.4, .1, .3, 1) backwards; }
 @keyframes pen-draw { from { stroke-dashoffset: 1; } }
 @keyframes pen-out { to { opacity: 0; } }
@@ -400,7 +412,7 @@ h2 .muted { letter-spacing: 0.04em; text-transform: none; font-weight: 400; }
   .meter-label { margin: 0; font-size: 0.8rem; line-height: 1.25; }
   .slate { padding: 16px 18px 26px; border-width: 8px; }
   .slate::before { width: 28px; height: 28px; right: 12px; top: 10px; }
-  .slate h1 { font-size: clamp(1.8rem, 8.4vw, 2.6rem); padding-right: 30px; }
+  .slate h1 { --doodle: 30px; --title-max: clamp(1.8rem, 8.4vw, 2.6rem); }
   .slate .dish-desc { font-size: 0.98rem; line-height: 1.4; }
   .prompt { margin-bottom: 6px; }
   .result { margin: 6px auto 0; }
@@ -496,5 +508,5 @@ input:focus, textarea:focus, select:focus { border-bottom-color: var(--accent-in
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  :root { transition: none; }
+  :root, :root.hue-live { transition: none; }
 }

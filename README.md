@@ -16,7 +16,8 @@ no external fonts, no analytics.
 Look: a bistro table. A paper placemat on a gingham tablecloth, the dish chalked on a slate, the answers as
 the lines of a menu (no colour, no emoji: neither may steer the answer), the result printed as a till
 receipt, progress as a loyalty card stamped once per answer. The tablecloth changes colour with every
-answer (`--hue`). One display face, Abril Fatface (SIL OFL 1.1, © TypeTogether), is served from
+answer (`--hue`, animated for that step only, set at once when a page loads). A dish name is written as
+large as its longest word allows, so no word is cut. One display face, Abril Fatface (SIL OFL 1.1, © TypeTogether), is served from
 `app/static/fonts/` with its licence; everything else uses system fonts. Category colours are an
 admin-only marker now (`/categories.css` is loaded by the admin pages only).
 
