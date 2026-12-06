@@ -36,7 +36,8 @@
   function applyTheme(reward) {
     if (!reward) return;
     var p = PALETTES[reward.palette] || PALETTES.classique;
-    var hue = (200 + reward.count * p.step) % 360;
+    // not wrapped to 0-360: the tablecloth then always turns forward, by one step, when --hue is animated
+    var hue = 355 + reward.count * p.step;
     root.style.setProperty("--hue", String(hue));
     root.style.setProperty("--sat", p.sat + "%");
     root.style.setProperty("--light", p.light + "%");
@@ -62,28 +63,62 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
+  // What flies: a pinch of seasoning. Shapes: 0 herb leaf, 1 peppercorn, 2 flake, 3 zest curl, 4 sprinkle, 5 star.
+  var SEASONING = [
+    { shape: 0, hue: 105, sat: 55, light: 36 }, { shape: 0, hue: 85, sat: 60, light: 42 },
+    { shape: 1, hue: 20, sat: 25, light: 16 }, { shape: 2, hue: 6, sat: 80, light: 46 },
+    { shape: 3, hue: 48, sat: 95, light: 55 }, { shape: 2, hue: 28, sat: 85, light: 52 }
+  ];
+
   function burst(x, y, amount, palette, big) {
     if (!ctx || reduceMotion) return;
     var count = Math.min(900, Math.round(amount));
-    var baseHue = parseFloat(getComputedStyle(root).getPropertyValue("--hue")) || 200;
     for (var i = 0; i < count; i++) {
       var angle = Math.random() * Math.PI * 2;
       var speed = (big ? 6 : 3) + Math.random() * (big ? 12 : 6);
-      var hue;
-      if (palette === "or") hue = 40 + Math.random() * 20;
-      else if (palette === "classique") hue = baseHue + Math.random() * 120 - 60;
-      else hue = Math.random() * 360;
+      var kind;
+      if (palette === "classique") kind = SEASONING[Math.floor(Math.random() * SEASONING.length)];
+      else if (palette === "or") kind = { shape: Math.random() < 0.7 ? 2 : 5, hue: 40 + Math.random() * 14, sat: 90, light: 50 + Math.random() * 15 };
+      else if (palette === "cosmique") kind = { shape: Math.random() < 0.6 ? 5 : 4, hue: Math.random() * 360, sat: 95, light: 68 };
+      else kind = { shape: Math.random() < 0.75 ? 4 : 1, hue: Math.random() * 360, sat: 95, light: palette === "holographique" ? 68 : 55 };
       particles.push({
         x: x, y: y,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed - (big ? 6 : 3),
         life: 0, max: 50 + Math.random() * (big ? 90 : 40),
-        size: 3 + Math.random() * (big ? 7 : 4),
-        hue: hue, light: palette === "holographique" || palette === "cosmique" ? 70 : 55,
-        spin: Math.random() * 6, shape: Math.random() < 0.5 ? 0 : 1
+        size: 6 + Math.random() * (big ? 10 : 6),
+        color: "hsl(" + kind.hue + "," + kind.sat + "%," + kind.light + "%)",
+        spin: Math.random() * 6, turn: (Math.random() - 0.5) * 0.5, shape: kind.shape
       });
     }
     if (!animating) { animating = true; requestAnimationFrame(tick); }
+  }
+
+  function drawParticle(p) {
+    var s = p.size;
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.spin);
+    ctx.fillStyle = p.color; ctx.strokeStyle = p.color;
+    if (p.shape === 0) {            // herb leaf
+      ctx.beginPath(); ctx.moveTo(-s, 0); ctx.quadraticCurveTo(0, -s * 0.7, s, 0); ctx.quadraticCurveTo(0, s * 0.7, -s, 0); ctx.fill();
+    } else if (p.shape === 1) {     // peppercorn
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.38, 0, Math.PI * 2); ctx.fill();
+    } else if (p.shape === 2) {     // flake
+      ctx.beginPath(); ctx.moveTo(-s * 0.6, 0); ctx.lineTo(0, -s * 0.35); ctx.lineTo(s * 0.6, 0); ctx.lineTo(0, s * 0.35); ctx.fill();
+    } else if (p.shape === 3) {     // zest curl
+      ctx.lineWidth = Math.max(2, s * 0.28); ctx.lineCap = "round";
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.6, 0.3, Math.PI * 1.25); ctx.stroke();
+    } else if (p.shape === 4) {     // sprinkle
+      ctx.lineWidth = Math.max(2.5, s * 0.34); ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(-s * 0.6, 0); ctx.lineTo(s * 0.6, 0); ctx.stroke();
+    } else {                        // star
+      ctx.beginPath();
+      for (var k = 0; k < 10; k++) {
+        var r = k % 2 ? s * 0.34 : s * 0.8, a = k * Math.PI / 5;
+        ctx.lineTo(Math.sin(a) * r, -Math.cos(a) * r);
+      }
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   function tick() {
@@ -92,18 +127,11 @@
       var p = particles[i];
       p.life++;
       p.vy += 0.25; p.vx *= 0.985; p.vy *= 0.985;
-      p.x += p.vx; p.y += p.vy; p.spin += 0.2;
+      p.x += p.vx; p.y += p.vy; p.spin += p.turn;
       var alpha = 1 - p.life / p.max;
       if (alpha <= 0) { particles.splice(i, 1); continue; }
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = "hsl(" + p.hue + ",95%," + p.light + "%)";
-      if (p.shape === 0) {
-        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.spin);
-        ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
-        ctx.restore();
-      } else {
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.size / 2, 0, Math.PI * 2); ctx.fill();
-      }
+      ctx.globalAlpha = Math.min(1, alpha * 1.6);
+      drawParticle(p);
     }
     ctx.globalAlpha = 1;
     if (particles.length) requestAnimationFrame(tick);
@@ -169,8 +197,64 @@
       meter.setAttribute("aria-valuenow", reward.progress.value);
     }
     if ($("count")) $("count").textContent = reward.count;
-    if ($("next-stop")) $("next-stop").textContent = reward.progress.to;
+    if ($("count-word")) $("count-word").textContent = reward.count > 1 ? "réponses" : "réponse";
     if ($("badge")) $("badge").textContent = reward.badge || "";
+    if (meter) stampCard(meter, reward);
+    else if ($("next-stop")) $("next-stop").textContent = reward.progress.to;
+  }
+
+  // The loyalty card: one stamp per answer. At a milestone the last stamp lands, then the card is
+  // turned over for the next five.
+  var cardTimer = null;
+  function stampCard(meter, reward) {
+    var stamps = meter.querySelectorAll(".stamp");
+    var filled = reward.progress.value - reward.progress.from;
+    var first = parseInt(stamps[0] && stamps[0].textContent, 10);
+    var turned = first !== reward.progress.from + 1;
+    function show() {
+      stamps.forEach(function (st, i) {
+        st.textContent = reward.progress.from + i + 1;
+        st.classList.remove("thunk");
+        st.classList.toggle("on", i < filled);
+      });
+      if ($("next-stop")) $("next-stop").textContent = reward.progress.to;
+    }
+    clearTimeout(cardTimer);
+    if (turned && !reduceMotion) {
+      var last = stamps[stamps.length - 1];
+      last.classList.add("on", "thunk");
+      var card = $("meter-card");
+      cardTimer = setTimeout(function () {
+        if (card) { card.classList.remove("flip"); void card.offsetWidth; card.classList.add("flip"); }
+        cardTimer = setTimeout(show, 300);
+      }, 900);
+      return;
+    }
+    show();
+    if (filled > 0 && stamps[filled - 1]) { void stamps[filled - 1].offsetWidth; stamps[filled - 1].classList.add("thunk"); }
+  }
+
+  // The waiter's pen: a hand-drawn loop around the chosen line of the menu.
+  var PEN = [[0.16, 0.2], [0.4, 0.02, 0.8, 0.04, 0.93, 0.26], [1.04, 0.5, 0.96, 0.9, 0.6, 0.95],
+    [0.3, 1.0, 0.02, 0.86, 0.03, 0.52], [0.03, 0.2, 0.3, 0.06, 0.58, 0.08], [0.72, 0.09, 0.84, 0.15, 0.9, 0.24]];
+  function circle(btn) {
+    var pen = $("pen");
+    var label = btn && btn.querySelector(".label");
+    if (!pen || !label || reduceMotion) return;
+    var host = pen.parentNode.getBoundingClientRect();
+    var r = label.getBoundingClientRect();
+    var w = r.width + 26, h = r.height + 14;
+    pen.style.left = (r.left - host.left - 13) + "px";
+    pen.style.top = (r.top - host.top - 7) + "px";
+    pen.setAttribute("width", w); pen.setAttribute("height", h);
+    pen.setAttribute("viewBox", "0 0 " + w + " " + h);
+    var d = "M" + (PEN[0][0] * w).toFixed(1) + " " + (PEN[0][1] * h).toFixed(1);
+    for (var i = 1; i < PEN.length; i++) {
+      d += " C";
+      for (var k = 0; k < 6; k += 2) d += " " + (PEN[i][k] * w).toFixed(1) + " " + (PEN[i][k + 1] * h).toFixed(1);
+    }
+    pen.firstChild.setAttribute("d", d);
+    pen.classList.remove("draw"); void pen.getBoundingClientRect(); pen.classList.add("draw");
   }
 
   // ------------------------------------------------------------ the question loop
@@ -226,6 +310,9 @@
     function renderResult(res) {
       var box = $("result");
       box.textContent = "";
+      box.classList.remove("print"); void box.offsetWidth; box.classList.add("print");
+      var slip = $("slip");
+      if (slip) slip.hidden = true;
       if (res.skipped) {
         var p0 = document.createElement("p");
         p0.className = "same muted";
@@ -241,18 +328,30 @@
       p.appendChild(document.createTextNode(" ont répondu comme toi pour « " + res.dish.title + " »"
         + (res.distribution.total < 3 ? " (encore très peu de réponses)." : ".")));
       box.appendChild(p);
+      if (slip) { // the short version, stuck on the slate (phones: the full receipt is further down)
+        slip.textContent = "";
+        slip.appendChild(strong.cloneNode(true));
+        slip.appendChild(document.createTextNode(" comme toi"));
+        slip.hidden = false;
+        slip.classList.remove("print"); void slip.offsetWidth; slip.classList.add("print");
+      }
       var ul = document.createElement("ul");
       ul.className = "mini-dist";
       res.distribution.rows.forEach(function (r) {
         if (!r.count) return;
         var li = document.createElement("li");
-        li.className = "cat-" + r.slug + (r.slug === res.choice ? " mine" : "");
+        if (r.slug === res.choice) li.className = "mine";
+        var name = document.createElement("span");
+        name.className = "name";
+        name.textContent = r.name;
+        var dots = document.createElement("span");
+        dots.className = "dots";
+        var pct = document.createElement("span");
+        pct.textContent = r.pct + " %";
         var bar = document.createElement("span");
         bar.className = "bar";
         bar.style.width = r.pct + "%";
-        var label = document.createElement("span");
-        label.textContent = r.emoji + " " + r.name + " " + r.pct + " %";
-        li.appendChild(bar); li.appendChild(label);
+        li.appendChild(name); li.appendChild(dots); li.appendChild(pct); li.appendChild(bar);
         ul.appendChild(li);
       });
       box.appendChild(ul);
@@ -263,12 +362,13 @@
       box.appendChild(a);
     }
 
-    function send(choice, origin) {
+    function send(choice, origin, btn) {
       if (busy) return;
       var wait = MIN_THINK - (Date.now() - shownAt);
       if (wait > 0) return; // buttons are disabled anyway; ignore early key presses
       busy = true;
       if (choice !== "skip") {
+        circle(btn);
         // Instant feedback: never wait for the network to say thanks.
         burst(origin ? origin.x : window.innerWidth / 2, origin ? origin.y : window.innerHeight / 2, 20,
           root.getAttribute("data-palette") || "classique", false);
@@ -309,8 +409,8 @@
       e.preventDefault();
       var btn = e.submitter;
       if (!btn || !btn.value) return;
-      var rect = btn.getBoundingClientRect();
-      send(btn.value, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+      var rect = (btn.querySelector(".label") || btn).getBoundingClientRect();
+      send(btn.value, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, btn);
     });
 
     document.addEventListener("keydown", function (e) {
@@ -325,8 +425,8 @@
       btn.focus();
       btn.classList.add("pressed");
       setTimeout(function () { btn.classList.remove("pressed"); }, 150);
-      var rect = btn.getBoundingClientRect();
-      send(btn.value, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+      var rect = (btn.querySelector(".label") || btn).getBoundingClientRect();
+      send(btn.value, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, btn);
     });
 
     enableAfterThink();

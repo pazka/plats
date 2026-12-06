@@ -16,7 +16,7 @@
   <ul class="dish-list">
   {% for it in items %}
     <li>
-      <a href="/plat/{{ it.dish.slug }}">{{ it.dish.title }}</a>
+      <a href="/plat/{{ it.dish.slug }}">{{ it.dish.title }}</a><span class="dots" aria-hidden="true"></span>
       <span class="meta">
         {% if it.top %}<span class="chip cat-{{ it.top.slug }}">{{ it.top.emoji }} {{ it.top.name }} {{ (it.top_share * 100) | round | int }} %</span>{% endif %}
         {{ it.total }} réponse{{ 's' if it.total != 1 }}
