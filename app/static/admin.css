@@ -1,4 +1,7 @@
 body.admin { font-size: 15px; background: var(--bg); }
+.admin .site-header::after { animation: none; }
+/* the category colour is an admin-only marker: the public pages show no category colour */
+.admin .chip { background: var(--cat, #888); color: var(--cat-fg, #fff); padding: 1px 8px; }
 .admin .site-header { max-width: 1300px; }
 .admin-main { max-width: 1300px; }
 .admin .site-header nav { gap: 4px 12px; font-size: 0.95rem; }
@@ -8,7 +11,7 @@ form.inline { display: inline; }
 .filters input, .filters select, .bulk select { width: auto; min-width: 140px; margin: 0; }
 .filters label { display: flex; gap: 4px; align-items: center; font-weight: 400; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 16px 0; }
-.card { background: var(--card); border-radius: 12px; padding: 14px; box-shadow: 0 2px 10px rgb(0 0 0 / 0.06); }
+.card { background: var(--card); padding: 14px; border-top: 4px solid var(--ink); }
 .card h2 { margin-top: 0; font-size: 1.1rem; }
 .card label { margin: 8px 0; }
 .card label.check, .card label:has(input[type=checkbox]) { font-weight: 400; }
@@ -17,7 +20,7 @@ form.inline { display: inline; }
 .table td input, .table td select { margin: 0; padding: 4px 6px; }
 .table .num, input.num { width: 5em; }
 .table input[type=color] { width: 3em; height: 2em; padding: 0; }
-.tag { display: inline-block; padding: 0 8px; border-radius: 6px; font-size: 0.8rem; background: #e3e3ee; color: #222; }
+.tag { display: inline-block; padding: 0 8px; font-size: 0.8rem; background: #e3e3ee; color: #222; }
 .tag-active { background: #d4f1dc; color: #0f4d22; }
 .tag-hidden, .tag-rejected, .tag-merged { background: #e7e7e7; color: #444; }
 .tag-pending { background: #fff1c2; color: #5c4400; }
