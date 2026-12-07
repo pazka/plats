@@ -36,5 +36,14 @@ done
 curl -fsS "http://127.0.0.1:$PORT/healthz" >/dev/null || { docker logs "$NAME"; exit 1; }
 docker exec -i "$NAME" python - < e2e/seed.py
 test "$(docker exec "$NAME" id -u)" = 10001
+# one admin session for the M cases, made by the app's own auth.create_session: the login form itself
+# is M1/M2, and a real TOTP login per shot would hit the replay guard (one login per 30 s step).
+# The token of this throwaway container goes to shoot.mjs through the environment, never printed.
+VISUAL_ADMIN_TOKEN="$(docker exec -i "$NAME" python - <<'PY'
+from app import auth, db
+print(auth.create_session(db.connect("/data/plats.sqlite3"))[0])
+PY
+)"
+export VISUAL_ADMIN_TOKEN
 
 node visual/shoot.mjs "http://127.0.0.1:$PORT" "$@"

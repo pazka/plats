@@ -49,7 +49,21 @@ async function shoot(c, width, dark) {
       { name: "prefers-reduced-motion", value: "reduce" },
     ],
   });
+  // the app's CSP (style-src 'self') would refuse the <style> below that freezes animations and applies
+  // the masks: lift it for the harness only (the page itself is unchanged)
+  await p.send("Page.setBypassCSP", { enabled: true });
+  if (c.admin) {
+    // admin cases: the session made by run.sh (cookie path /admin, as the login sets it)
+    if (!process.env.VISUAL_ADMIN_TOKEN) throw new Error("VISUAL_ADMIN_TOKEN is not set (run visual/run.sh)");
+    const { success } = await p.send("Network.setCookie", {
+      name: "plats_admin", value: process.env.VISUAL_ADMIN_TOKEN, url: base + "/admin", path: "/admin", httpOnly: true,
+    });
+    if (!success) throw new Error("could not set the admin cookie");
+  }
   await p.goto(base + c.path);
+  if (c.admin && !(await p.evaluate(`location.pathname`)).startsWith(c.path.split("?")[0])) {
+    throw new Error(`admin page redirected to ${await p.evaluate("location.pathname")}`);
+  }
   if (c.steps) await c.steps(p, base);
   const css = FREEZE + (c.mask || []).map((s) => `${s} { visibility: hidden !important; }`).join("\n");
   await p.evaluate(`(() => {
@@ -57,6 +71,7 @@ async function shoot(c, width, dark) {
     for (const [sel, text] of Object.entries(${JSON.stringify(c.fixText || {})})) {
       for (const e of document.querySelectorAll(sel)) { e.textContent = text; e.hidden = false; }
     }
+    if (!s.sheet) throw new Error("the harness style was refused");
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
     window.scrollTo(0, 0);
     return true;

@@ -148,9 +148,11 @@ block. Turn animations off (`prefers-reduced-motion: reduce`, already honoured b
 | M10 | Settings | `/admin/reglages` | toggles |
 | M11 | Audit log | `/admin/journal` | entries from the session |
 
-Status (2026-11-16): **partial**. The harness `visual/` covers P1, B1–B5, D1, D6, S1, F1, F3, A1, M1 (and N1
-through every 390 px shot): 19 cases, 57 pictures. The others (P2–P5, D2–D5, S2, F2, F4, F5, E1, M2–M11)
-need answers, a login or admin data and come in a next QA PR.
+Status (2026-12-07): **partial**. The harness `visual/` covers P1, B1–B5, D1, D6, S1, F1–F3, A1, M1–M11 (and N1
+through every 390 px shot): 31 cases, 96 pictures. Still missing: P2–P5, D2–D5, S2, F4, F5, E1. They need
+answers or proposals (random dish, think time, rate limits shared by every shot) and come in a next QA PR.
+Admin cases use one session made in `visual/run.sh` by the app's own `auth.create_session` (a TOTP login
+per shot would hit the replay guard); M2 makes 3 failed logins (lockout at 5), which are the lines M11 shows.
 
 How it works:
 - `visual/run.sh IMAGE` starts the built image hardened (read-only, no caps, uid 10001, outbound HTTP to a
@@ -161,7 +163,11 @@ How it works:
   Every shot waits for `document.fonts.ready`: the display face (Abril Fatface, `app/static/fonts/`) is a
   web font and the fallback face must never be compared.
 - Masks (`visual/cases.mjs`): P1's dish title, description and region are replaced by fixed text and the
-  region is always shown (the server picks the dish at random); F3 hides `#pow-status`. S1 is the empty
+  region is always shown (the server picks the dish at random); F2 and F3 hide `#pow-status`; M5 hides the
+  line under the title (creation date); M11 hides the date and the salted IP hash of each line.
+- The app's CSP (`style-src 'self'`) refuses an injected `<style>`, so the harness lifts it for its own pages
+  (`Page.setBypassCSP`); a shot fails if the freeze/mask style is not in effect. Before 2026-12-07 it was
+  silently refused: masks and the animation freeze did not apply, so the baselines were all retaken. S1 is the empty
   seed, so its "par jour" block has no date in it. Below 900 px the page background of a full-page shot
   stops: that is the screenshot method, not the page.
 - Comparison in Chrome (canvas): a pixel differs when a channel moves by more than 24; a case fails when
