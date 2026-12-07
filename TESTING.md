@@ -167,7 +167,7 @@ How it works:
   line under the title (creation date); M11 hides the date and the salted IP hash of each line.
 - The app's CSP (`style-src 'self'`) refuses an injected `<style>`, so the harness lifts it for its own pages
   (`Page.setBypassCSP`); a shot fails if the freeze/mask style is not in effect. Before 2026-12-07 it was
-  silently refused: masks and the animation freeze did not apply, so the baselines were all retaken. S1 is the empty
+  silently refused (masks and freeze did not apply); the 57 earlier baselines came out identical with it. S1 is the empty
   seed, so its "par jour" block has no date in it. Below 900 px the page background of a full-page shot
   stops: that is the screenshot method, not the page.
 - Comparison in Chrome (canvas): a pixel differs when a channel moves by more than 24; a case fails when
