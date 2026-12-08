@@ -5,6 +5,9 @@
 // - fixText: { selector: text } replaced (and shown, `hidden` removed) before the shot (the random dish of the play page: its
 //   length would move the layout, so the text is pinned and the rest of the page is compared).
 // - steps(page, base): browser actions before the shot (clicks, typing), Node built-ins only.
+// - visitor: "me" | "done", the shot is taken as that fixed visitor of visual/answers.py (signed cookie).
+// - { seed: "answers.py" }: not a shot, a data step: runs visual/answers.py in the harness container. The
+//   cases before it see the fresh seed (no answer); the cases after it see the same answers on every run.
 // - admin: the shot is taken with the admin session that visual/run.sh creates (cookie on /admin).
 //   Admin cases come last and only read, except M2 (3 failed logins, under the 5/15 min lockout), whose
 //   audit lines are what M11 shows.
@@ -83,4 +86,20 @@ export const CASES = [
     id: "M11-admin-journal", path: "/admin/journal", admin: true,
     mask: ["table.table tbody td:nth-child(1)", "table.table tbody td:nth-child(4)"],
   },
+  // ---- after this step the catalogue has answers (visual/answers.py): the cases above must stay before it
+  { seed: "answers.py" },
+  // P2: the no-JS path after an answer (`POST /voter` redirects here): receipt, slip, 7 stamps; next dish random
+  { id: "P2-play-after-answer", path: "/?apres=quiche-lorraine", visitor: "me", fixText: RANDOM_DISH },
+  { id: "P4-play-no-question-left", path: "/", visitor: "done" },
+  { id: "D2-dish-my-answer", path: "/plat/quiche-lorraine", visitor: "me" },
+  { id: "D3-dish-consensus", path: "/plat/ratatouille" },
+  // a merged dish answers 301 to its target: the shot is the target page
+  {
+    id: "D5-dish-merged", path: "/plat/specialite-test-34",
+    steps: async (p) => {
+      if ((await p.evaluate("location.pathname")) !== "/plat/specialite-test-33") throw new Error("no redirect to the target");
+    },
+  },
+  // "Réponses par jour" depends on today's date: the bars and the date line are masked
+  { id: "S2-stats-filled", path: "/stats", mask: ["ol.per-day", "ol.per-day + p.muted"], dark: true },
 ];
