@@ -19,8 +19,17 @@ const RANDOM_DISH = {
   "#dish-region": "Région",
 };
 
+// The play page greys its answer buttons for 650 ms after a dish is shown (MIN_THINK in static/app.js):
+// shoot once they are enabled, as a player sees them, or the shot depends on how fast the page loaded.
+async function thinkTimeOver(p) {
+  if (!(await p.waitFor(`(() => { const b = [...document.querySelectorAll("button[name=choice]")];
+    return b.length > 0 && b.every((x) => !x.disabled); })()`))) {
+    throw new Error("the answer buttons never became enabled");
+  }
+}
+
 export const CASES = [
-  { id: "P1-play", path: "/", fixText: RANDOM_DISH, dark: true },
+  { id: "P1-play", path: "/", fixText: RANDOM_DISH, dark: true, steps: thinkTimeOver },
   { id: "B1-browse", path: "/plats" },
   { id: "B2-browse-page2", path: "/plats?page=2" },
   ...["az", "votes", "consensus", "dispute", "recent"].map((k) => ({ id: `B3-sort-${k}`, path: `/plats?tri=${k}` })),
@@ -89,7 +98,7 @@ export const CASES = [
   // ---- after this step the catalogue has answers (visual/answers.py): the cases above must stay before it
   { seed: "answers.py" },
   // P2: the no-JS path after an answer (`POST /voter` redirects here): receipt, slip, 7 stamps; next dish random
-  { id: "P2-play-after-answer", path: "/?apres=quiche-lorraine", visitor: "me", fixText: RANDOM_DISH },
+  { id: "P2-play-after-answer", path: "/?apres=quiche-lorraine", visitor: "me", fixText: RANDOM_DISH, steps: thinkTimeOver },
   { id: "P4-play-no-question-left", path: "/", visitor: "done" },
   { id: "D2-dish-my-answer", path: "/plat/quiche-lorraine", visitor: "me" },
   { id: "D3-dish-consensus", path: "/plat/ratatouille" },
