@@ -148,10 +148,15 @@ block. Turn animations off (`prefers-reduced-motion: reduce`, already honoured b
 | M10 | Settings | `/admin/reglages` | toggles |
 | M11 | Audit log | `/admin/journal` | entries from the session |
 
-Status (2026-12-08): **partial**. The harness `visual/` covers P1, P2, P4, B1–B5, D1–D3, D5, D6, S1, S2, F1–F3, A1,
-M1–M11 (and N1 through every 390 px shot): 37 cases, 117 pictures. Still missing: P3 (the stamp is drawn by
-`static/app.js` after a live vote), P5 and D4 (need an image and a Wikidata import), F4, F5 and E1 (proof of
-work, form think time and rate limits shared by every shot); they come in a next QA PR.
+Status (2026-12-09): **partial**. The harness `visual/` covers P1, P2, P4, B1–B5, D1–D3, D5, D6, S1, S2, F1–F5, A1,
+E1 (the `POST /voter` 429 page), M1–M11 (and N1 through every 390 px shot): 40 cases, 126 pictures. Still missing:
+P3 (the stamp is drawn by `static/app.js` after a live vote), P5 and D4 (need an image and a Wikidata import), and
+E1's second state, the propose form with its 429 error (`rl_submit` 5/1h per visitor: six solved proofs of work
+per width); they come in a next QA PR.
+The writing cases come after every read-only case: F4 proposes one new dish per width through the real form
+(the page's own proof of work and minimum fill time), F5 proposes the same name again and picks "Oui, c'est
+celui-là" on the server's similar list, E1 sends refused answers (no valid token, nothing recorded) until the
+3 s per-visitor limit answers 429, then shoots the 429 page.
 The answered cases come last: after the read-only cases of the fresh seed, `visual/shoot.mjs` runs
 `visual/answers.py` in the throwaway container (`cases.mjs` `{ seed }` step). It answers through the app's own
 vote path (signed token + `services.record_vote`) as fixed visitors ("me": 7 answers and 1 skip; "done": skipped

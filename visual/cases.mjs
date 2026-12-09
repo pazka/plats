@@ -19,8 +19,17 @@ const RANDOM_DISH = {
   "#dish-region": "Région",
 };
 
+// The play page greys its answer buttons for 650 ms after a dish is shown (MIN_THINK in static/app.js):
+// shoot once they are enabled, as a player sees them, or the shot depends on how fast the page loaded.
+async function thinkTimeOver(p) {
+  if (!(await p.waitFor(`(() => { const b = [...document.querySelectorAll("button[name=choice]")];
+    return b.length > 0 && b.every((x) => !x.disabled); })()`))) {
+    throw new Error("the answer buttons never became enabled");
+  }
+}
+
 export const CASES = [
-  { id: "P1-play", path: "/", fixText: RANDOM_DISH, dark: true },
+  { id: "P1-play", path: "/", fixText: RANDOM_DISH, dark: true, steps: thinkTimeOver },
   { id: "B1-browse", path: "/plats" },
   { id: "B2-browse-page2", path: "/plats?page=2" },
   ...["az", "votes", "consensus", "dispute", "recent"].map((k) => ({ id: `B3-sort-${k}`, path: `/plats?tri=${k}` })),
@@ -89,7 +98,7 @@ export const CASES = [
   // ---- after this step the catalogue has answers (visual/answers.py): the cases above must stay before it
   { seed: "answers.py" },
   // P2: the no-JS path after an answer (`POST /voter` redirects here): receipt, slip, 7 stamps; next dish random
-  { id: "P2-play-after-answer", path: "/?apres=quiche-lorraine", visitor: "me", fixText: RANDOM_DISH },
+  { id: "P2-play-after-answer", path: "/?apres=quiche-lorraine", visitor: "me", fixText: RANDOM_DISH, steps: thinkTimeOver },
   { id: "P4-play-no-question-left", path: "/", visitor: "done" },
   { id: "D2-dish-my-answer", path: "/plat/quiche-lorraine", visitor: "me" },
   { id: "D3-dish-consensus", path: "/plat/ratatouille" },
@@ -102,4 +111,87 @@ export const CASES = [
   },
   // "Réponses par jour" depends on today's date: the bars and the date line are masked
   { id: "S2-stats-filled", path: "/stats", mask: ["ol.per-day", "ol.per-day + p.muted"], dark: true },
+  // ---- the cases below write (a new dish, a refused answer): they stay last, after every read-only case
+  // F4: a new dish, through the real form (proof of work solved by the page's own script, minimum fill
+  // time waited). One dish per width, so the second width does not meet the first one as "similar".
+  {
+    id: "F4-propose-thanks",
+    path: "/proposer",
+    steps: async (p) => {
+      await propose(p, await newDish(p));
+      await merci(p, false);
+    },
+  },
+  // F5: the same dish proposed again: the server shows it as similar, "Oui, c'est celui-là" -> merci, duplicate
+  {
+    id: "F5-propose-duplicate",
+    path: "/proposer",
+    steps: async (p) => {
+      const name = await newDish(p);
+      await propose(p, name);
+      const same = `[...document.querySelectorAll(".similar li")].find((li) =>
+        li.querySelector("strong")?.textContent === ${JSON.stringify(name)})?.querySelector('button[name="decision"]')`;
+      if (!(await p.waitFor(`document.readyState === "complete" && !!(${same})`, 20000))) {
+        throw new Error("the dish of F4 is not offered as similar");
+      }
+      await p.evaluate(`(${same}).click(); true`);
+      await merci(p, true);
+    },
+  },
+  // E1: the no-JS answer form past its per-visitor limit (rl_vote 3/3s): the 429 page of main.py. The
+  // refused answers carry no valid token, so nothing is recorded; the limit is a 3 s window.
+  {
+    id: "E1-rate-limited",
+    path: "/a-propos",
+    steps: async (p) => {
+      const limited = await p.evaluate(`(async () => {
+        for (let i = 0; i < 10; i++) {
+          const r = await fetch("/voter", { method: "POST", redirect: "manual", credentials: "same-origin",
+            body: new URLSearchParams({ token: "visual", choice: "skip" }) });
+          if (r.status === 429) {
+            const f = document.createElement("form"); f.method = "post"; f.action = "/voter";
+            document.body.appendChild(f); f.submit(); return true;
+          }
+        }
+        return false;
+      })()`);
+      if (!limited) throw new Error("the answer form was never rate limited");
+      if (!(await p.waitFor(`document.readyState === "complete" && location.pathname === "/voter"
+        && document.body.textContent.includes("Doucement")`))) {
+        throw new Error("no 429 page shown");
+      }
+    },
+  },
 ];
+
+// F4/F5: one new dish per width (no shared word with each other or with the seed, see the F5 check)
+const NEW_DISHES = { 1400: "Matafan savoyard", 1024: "Pachade auvergnate", 390: "Fouace aveyronnaise" };
+
+async function newDish(p) {
+  const w = await p.evaluate("innerWidth");
+  if (!NEW_DISHES[w]) throw new Error(`no new dish for width ${w}`);
+  return NEW_DISHES[w];
+}
+
+/** Fills the propose form and sends it with its own button (the page solves the proof of work). */
+async function propose(p, name) {
+  await p.evaluate(`(() => {
+    const set = (sel, v) => { const e = document.querySelector(sel); e.value = v; e.dispatchEvent(new Event("input", { bubbles: true })); };
+    set("#nom", ${JSON.stringify(name)});
+    set("#description", "Une galette épaisse cuite à la poêle, servie chaude en parts, sucrée ou salée.");
+    set("#region", "France");
+    document.querySelector("#propose-submit").click();
+    return true;
+  })()`);
+}
+
+/** Waits for merci.html and checks its branch (duplicate or new dish). */
+async function merci(p, duplicate) {
+  if (!(await p.waitFor(`document.readyState === "complete" && location.pathname === "/proposer"
+    && document.querySelector("h1")?.textContent.startsWith("Merci")`, 20000))) {
+    throw new Error("no thank-you page");
+  }
+  if ((await p.evaluate(`document.body.textContent.includes("pas de doublon")`)) !== duplicate) {
+    throw new Error(duplicate ? "thank-you page without its duplicate line" : "a new dish taken as a duplicate");
+  }
+}
