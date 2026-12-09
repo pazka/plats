@@ -145,7 +145,7 @@ for (const c of CASES) {
   if (c.seed) {
     // a data step between cases (never printed: the cookies stay in this process)
     try {
-      visitors = runSeed(c.seed);
+      visitors = { ...visitors, ...runSeed(c.seed) };
       console.log(`seed  ${c.seed}`);
     } catch (e) {
       report.failures.push({ name: c.seed, reason: `seed step failed: ${e.message}` });
