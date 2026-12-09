@@ -148,9 +148,16 @@ block. Turn animations off (`prefers-reduced-motion: reduce`, already honoured b
 | M10 | Settings | `/admin/reglages` | toggles |
 | M11 | Audit log | `/admin/journal` | entries from the session |
 
-Status (2026-12-07): **partial**. The harness `visual/` covers P1, B1–B5, D1, D6, S1, F1–F3, A1, M1–M11 (and N1
-through every 390 px shot): 31 cases, 96 pictures. Still missing: P2–P5, D2–D5, S2, F4, F5, E1. They need
-answers or proposals (random dish, think time, rate limits shared by every shot) and come in a next QA PR.
+Status (2026-12-08): **partial**. The harness `visual/` covers P1, P2, P4, B1–B5, D1–D3, D5, D6, S1, S2, F1–F3, A1,
+M1–M11 (and N1 through every 390 px shot): 37 cases, 117 pictures. Still missing: P3 (the stamp is drawn by
+`static/app.js` after a live vote), P5 and D4 (need an image and a Wikidata import), F4, F5 and E1 (proof of
+work, form think time and rate limits shared by every shot); they come in a next QA PR.
+The answered cases come last: after the read-only cases of the fresh seed, `visual/shoot.mjs` runs
+`visual/answers.py` in the throwaway container (`cases.mjs` `{ seed }` step). It answers through the app's own
+vote path (signed token + `services.record_vote`) as fixed visitors ("me": 7 answers and 1 skip; "done": skipped
+every dish; 4 others), merges "Spécialité test 34" into "33" with `services.merge_dishes`, and prints the signed
+cookies of "me" and "done" for the cases that set `visitor`. P2's next dish is random, so its text is pinned as in P1;
+S2 masks "Réponses par jour" (today's date).
 Admin cases use one session made in `visual/run.sh` by the app's own `auth.create_session` (a TOTP login
 per shot would hit the replay guard); M2 makes 3 failed logins (lockout at 5), which are the lines M11 shows.
 

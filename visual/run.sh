@@ -45,5 +45,7 @@ print(auth.create_session(db.connect("/data/plats.sqlite3"))[0])
 PY
 )"
 export VISUAL_ADMIN_TOKEN
+# the last cases need answers: shoot.mjs runs visual/answers.py in this container (cases.mjs `seed`)
+export VISUAL_CONTAINER="$NAME"
 
 node visual/shoot.mjs "http://127.0.0.1:$PORT" "$@"

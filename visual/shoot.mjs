@@ -13,6 +13,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { launch } from "./cdp.mjs";
 import { CASES, WIDTHS } from "./cases.mjs";
 
@@ -38,6 +39,18 @@ const browser = desktop; // comparisons and the version
 const report = { chrome: browser.version, base, shots: [], failures: [] };
 console.log(`Chrome: ${browser.version}`);
 
+// signed visitor cookies printed by a seed step (cases.mjs `{ seed }`), used by cases with `visitor`
+let visitors = {};
+
+/** Runs a seed script inside the harness container (visual/run.sh sets VISUAL_CONTAINER). */
+function runSeed(script) {
+  if (!process.env.VISUAL_CONTAINER) throw new Error("VISUAL_CONTAINER is not set (run visual/run.sh)");
+  const out = execFileSync("docker", ["exec", "-i", process.env.VISUAL_CONTAINER, "python", "-"], {
+    input: readFileSync(new URL(script, import.meta.url)), encoding: "utf8",
+  });
+  return JSON.parse(out.trim().split("\n").pop());
+}
+
 async function shoot(c, width, dark) {
   const mobile = width < 600;
   const p = await (mobile ? phone : desktop).page();
@@ -52,6 +65,15 @@ async function shoot(c, width, dark) {
   // the app's CSP (style-src 'self') would refuse the <style> below that freezes animations and applies
   // the masks: lift it for the harness only (the page itself is unchanged)
   await p.send("Page.setBypassCSP", { enabled: true });
+  if (c.visitor) {
+    // a fixed visitor of visual/answers.py (signed cookie printed by the seed step)
+    const v = visitors[c.visitor];
+    if (!v) throw new Error(`visitor "${c.visitor}" unknown: the seed step must run before this case`);
+    const { success } = await p.send("Network.setCookie", {
+      name: visitors.cookie, value: v, url: base + "/", path: "/", httpOnly: true,
+    });
+    if (!success) throw new Error("could not set the visitor cookie");
+  }
   if (c.admin) {
     // admin cases: the session made by run.sh (cookie path /admin, as the login sets it)
     if (!process.env.VISUAL_ADMIN_TOKEN) throw new Error("VISUAL_ADMIN_TOKEN is not set (run visual/run.sh)");
@@ -120,6 +142,17 @@ function printShot(name, png) {
 }
 
 for (const c of CASES) {
+  if (c.seed) {
+    // a data step between cases (never printed: the cookies stay in this process)
+    try {
+      visitors = runSeed(c.seed);
+      console.log(`seed  ${c.seed}`);
+    } catch (e) {
+      report.failures.push({ name: c.seed, reason: `seed step failed: ${e.message}` });
+      console.log(`FAIL  seed ${c.seed}  (${e.message})`);
+    }
+    continue;
+  }
   for (const width of WIDTHS) {
     for (const dark of c.dark ? [false, true] : [false]) {
       const name = `${c.id}-${width}${dark ? "-dark" : ""}.png`;
@@ -184,4 +217,6 @@ phone.close();
 writeFileSync(join(OUT, "report.json"), JSON.stringify(report, null, 2));
 console.log(`\n${report.shots.length} shots, ${report.failures.length} failure(s)`);
 for (const f of report.failures) console.log(`  - ${f.name}: ${f.reason}`);
-process.exit(report.failures.length ? 1 : 0);
+// exit only once stdout is flushed: on a pipe (CI) process.exit() would drop the buffered end of the log,
+// i.e. the last VISUAL-PNG lines and this summary
+process.stdout.write("", () => process.exit(report.failures.length ? 1 : 0));
