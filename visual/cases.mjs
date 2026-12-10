@@ -8,6 +8,7 @@
 // - visitor: "me" | "done", the shot is taken as that fixed visitor of visual/answers.py (signed cookie).
 // - { seed: "answers.py" }: not a shot, a data step: runs visual/answers.py in the harness container. The
 //   cases before it see the fresh seed (no answer); the cases after it see the same answers on every run.
+//   A later seed step (imports.py) adds its visitors to those of the earlier ones.
 // - admin: the shot is taken with the admin session that visual/run.sh creates (cookie on /admin).
 //   Admin cases come last and only read, except M2 (3 failed logins, under the 5/15 min lockout), whose
 //   audit lines are what M11 shows.
@@ -111,6 +112,13 @@ export const CASES = [
   },
   // "Réponses par jour" depends on today's date: the bars and the date line are masked
   { id: "S2-stats-filled", path: "/stats", mask: ["ol.per-day", "ol.per-day + p.muted"], dark: true },
+  // ---- after this step the catalogue also has a Wikidata dish with a licensed image (visual/imports.py: the
+  // app's own importer fed by fixed answers) and the visitor "img" who skipped every other dish
+  { seed: "imports.py" },
+  // P5: the play page offering that dish: photo and credit at the top of the slate, no chalk fork and knife
+  { id: "P5-play-dish-image", path: "/", visitor: "img", steps: thinkTimeOver },
+  // D4: its dish page: figure with author and licence links, "Wikidata (CC0)" and the Wikipédia link
+  { id: "D4-dish-wikidata-image", path: "/plat/aligot" },
   // ---- the cases below write (a new dish, a refused answer): they stay last, after every read-only case
   // F4: a new dish, through the real form (proof of work solved by the page's own script, minimum fill
   // time waited). One dish per width, so the second width does not meet the first one as "similar".
