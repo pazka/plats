@@ -67,8 +67,10 @@ async function shoot(c, width, dark) {
   await p.send("Page.setBypassCSP", { enabled: true });
   if (c.visitor) {
     // a fixed visitor of visual/answers.py (signed cookie printed by the seed step)
-    const v = visitors[c.visitor];
-    if (!v) throw new Error(`visitor "${c.visitor}" unknown: the seed step must run before this case`);
+    // a function of the width: one visitor per width (a case that answers in the browser, visual/rewards.py)
+    const key = typeof c.visitor === "function" ? c.visitor(width) : c.visitor;
+    const v = visitors[key];
+    if (!v) throw new Error(`visitor "${key}" unknown: the seed step must run before this case`);
     const { success } = await p.send("Network.setCookie", {
       name: visitors.cookie, value: v, url: base + "/", path: "/", httpOnly: true,
     });

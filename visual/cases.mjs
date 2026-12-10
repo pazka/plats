@@ -119,6 +119,21 @@ export const CASES = [
   { id: "P5-play-dish-image", path: "/", visitor: "img", steps: thinkTimeOver },
   // D4: its dish page: figure with author and licence links, "Wikidata (CC0)" and the Wikipédia link
   { id: "D4-dish-wikidata-image", path: "/plat/aligot" },
+  // ---- after this step fixed visitors stand one answer short of a reward, one per reward and width, each with
+  // a single dish left to answer (visual/rewards.py). Their answers come after every case that shows counts.
+  { seed: "rewards.py" },
+  // P3: the live answer (static/app.js, POST /api/vote) that reaches the reward: milestone, loyalty card turned
+  // to the next five numbers, palette and badge; then no dish is left, so the end section shows.
+  ...[
+    [5, "Bien joué !", "classique", ""],
+    [25, "SUPER !", "neon", ""],
+    [30, "GÉNIAL !", "neon", "🥄 Commis de cuisine"],
+  ].map(([n, title, palette, badge]) => ({
+    id: `P3-play-reward-${n}`,
+    path: "/",
+    visitor: (w) => `r${n}-${w}`,
+    steps: (p) => answerToReward(p, n, title, palette, badge),
+  })),
   // ---- the cases below write (a new dish, a refused answer): they stay last, after every read-only case
   // F4: a new dish, through the real form (proof of work solved by the page's own script, minimum fill
   // time waited). One dish per width, so the second width does not meet the first one as "similar".
@@ -171,6 +186,32 @@ export const CASES = [
     },
   },
 ];
+
+/** P3: answers the only dish left with the first category, as a player clicks it, and waits for the reward.
+ * The milestone hides itself after 1.6 s (2.6 s for "SUPER !"): the harness drops the page's timers of 1.5 s
+ * or more before the click, so the shot shows it however slow the machine is (the page code is unchanged). */
+async function answerToReward(p, n, title, palette, badge) {
+  await thinkTimeOver(p);
+  await p.evaluate(`(() => {
+    const st = window.setTimeout.bind(window);
+    window.setTimeout = (f, ms, ...a) => (ms >= 1500 ? 0 : st(f, ms, ...a));
+    document.querySelector("button[name=choice]:not([value=skip])").click();
+    return true;
+  })()`);
+  const ok = `(() => {
+    const m = document.getElementById("milestone");
+    return !!m && !m.hidden && document.getElementById("milestone-title").textContent === ${JSON.stringify(title)}
+      && !document.getElementById("end").hidden && document.getElementById("count").textContent === "${n}"
+      && document.documentElement.getAttribute("data-palette") === ${JSON.stringify(palette)}
+      && document.getElementById("badge").textContent === ${JSON.stringify(badge)};
+  })()`;
+  if (!(await p.waitFor(ok))) {
+    const seen = await p.evaluate(`[document.getElementById("milestone-title").textContent,
+      document.getElementById("count").textContent, document.documentElement.getAttribute("data-palette"),
+      document.getElementById("badge").textContent, document.getElementById("end").hidden].join(" | ")`);
+    throw new Error(`no reward ${n} shown (${seen})`);
+  }
+}
 
 // F4/F5: one new dish per width (no shared word with each other or with the seed, see the F5 check)
 const NEW_DISHES = { 1400: "Matafan savoyard", 1024: "Pachade auvergnate", 390: "Fouace aveyronnaise" };
