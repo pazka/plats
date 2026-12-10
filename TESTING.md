@@ -148,10 +148,17 @@ block. Turn animations off (`prefers-reduced-motion: reduce`, already honoured b
 | M10 | Settings | `/admin/reglages` | toggles |
 | M11 | Audit log | `/admin/journal` | entries from the session |
 
-Status (2026-12-09): **partial**. The harness `visual/` covers P1, P2, P4, P5, B1–B5, D1–D6, S1, S2, F1–F5, A1,
-E1 (the `POST /voter` 429 page), M1–M11 (and N1 through every 390 px shot): 42 cases, 132 pictures. Still missing:
-P3 (the stamp is drawn by `static/app.js` after a live vote) and E1's second state, the propose form with its 429
-error (`rl_submit` 5/1h per visitor: six solved proofs of work per width); they come in a next QA PR.
+Status (2026-12-10): **partial**. The harness `visual/` covers P1–P5, B1–B5, D1–D6, S1, S2, F1–F5, A1,
+E1 (the `POST /voter` 429 page), M1–M11 (and N1 through every 390 px shot): 45 cases, 141 pictures. Still missing:
+E1's second state, the propose form with its 429 error (`rl_submit` 5/1h per visitor: six solved proofs of work
+per width); it comes in a next QA PR.
+P3 comes after P5 and D4: `visual/rewards.py` (a third `{ seed }` step) leaves fixed visitors one answer short of
+5, 25 and 30 (one per reward and width, `r<n>-<width>`), each with a single dish left (a skip on every other one),
+through the app's own vote path. The case clicks the first category as a player does: the live `POST /api/vote`
+answer of `static/app.js` reaches the reward ("Bien joué !"; "SUPER !" with the `neon` palette; "GÉNIAL !" with
+the badge "🥄 Commis de cuisine"), the loyalty card turns to the next five numbers and the end section shows. The
+milestone hides itself after 1.6 s (2.6 s): the case drops the page's timers of 1.5 s or more before its click, so
+the shot never depends on the machine's speed; the page code is unchanged.
 P5 and D4 come after the answered cases: `visual/imports.py` (a second `{ seed }` step) runs the app's own importer
 (`importer.run_import`, images on) on one fixed Wikidata answer ("Aligot", `Q900001`, a licensed PNG drawn by the
 script) through an `httpx.MockTransport`, so nothing leaves the container; then the fixed visitor "img" skips every
