@@ -184,8 +184,60 @@ export const CASES = [
         throw new Error("no 429 page shown");
       }
     },
+  },  // E1, second state: the propose form past its per-visitor limit (rl_submit 5/1h). A fresh visitor per width
+  // proposes five new dishes through the real form (the page's own proof of work and minimum fill time), then a
+  // sixth: the form comes back with its 429 error and the values typed. Per IP (rl_submit_ip 20/1h) that is
+  // 3 (F4) + 3 x 5 = 18 accepted proposals, so every width meets the per-visitor limit, not the per-IP one.
+  {
+    id: "E1-propose-rate-limited",
+    path: "/proposer",
+    steps: async (p, base) => {
+      const w = await p.evaluate("innerWidth");
+      const names = LIMIT_DISHES[w];
+      if (!names) throw new Error(`no dishes for width ${w}`);
+      for (let i = 0; i < names.length; i++) {
+        if (i > 0) await p.goto(base + "/proposer");
+        const outcome = await proposeAnyway(p, names[i]);
+        const want = i < names.length - 1 ? "merci" : "limited";
+        if (outcome !== want) throw new Error(`proposal ${i + 1} of ${names.length}: ${outcome}, expected ${want}`);
+      }
+      if ((await p.evaluate(`document.querySelector("#nom").value`)) !== names[names.length - 1]) {
+        throw new Error("the refused form lost the name typed");
+      }
+    },
+    mask: ["#pow-status"],
   },
 ];
+
+// E1 (propose): five accepted dishes then the refused sixth, per width (one fresh visitor each)
+const LIMIT_DISHES = {
+  1400: ["Bréjaude limousine", "Cousinat ardéchois", "Pistache gersoise", "Farcidure corrézienne", "Mique sarladaise", "Gâteau battu picard"],
+  1024: ["Ficelle picarde", "Kig ha farz", "Potjevleesch flamand", "Pounti cantalou", "Tourteau fromager", "Gâteau battu picard"],
+  390: ["Fiadone corse", "Baeckeoffe alsacien", "Garbure béarnaise", "Truffade auvergnate", "Waterzooi nordiste", "Gâteau battu picard"],
+};
+
+/** Sends the propose form with its own button; if the server lists similar dishes, answers "Non, c'est un
+ * autre plat" (so the proposal still counts). Returns "merci", "limited" (the 429 error) or what it saw. */
+async function proposeAnyway(p, name) {
+  // the page that sent the form carries a mark, so only the server's answer (a new document) is read
+  await p.evaluate("window.qaSent = true; true");
+  await propose(p, name);
+  const state = `(() => {
+    if (window.qaSent || document.readyState !== "complete" || location.pathname !== "/proposer") return "";
+    if (document.querySelector("h1")?.textContent.startsWith("Merci")) return "merci";
+    const alert = document.querySelector(".alert");
+    if (alert) return alert.textContent.includes("beaucoup de plats récemment") ? "limited" : "error: " + alert.textContent.trim();
+    if (document.querySelector('.similar button[value="different"]')) return "similar";
+    return "";
+  })()`;
+  for (let round = 0; round < 2; round++) {
+    if (!(await p.waitFor(`!!${state}`, 20000))) return "no answer";
+    const seen = await p.evaluate(state);
+    if (seen !== "similar") return seen;
+    await p.evaluate(`window.qaSent = true; document.querySelector('.similar button[value="different"]').click(); true`);
+  }
+  return "similar twice";
+}
 
 /** P3: answers the only dish left with the first category, as a player clicks it, and waits for the reward.
  * The milestone hides itself after 1.6 s (2.6 s for "SUPER !"): the harness drops the page's timers of 1.5 s

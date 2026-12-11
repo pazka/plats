@@ -148,10 +148,13 @@ block. Turn animations off (`prefers-reduced-motion: reduce`, already honoured b
 | M10 | Settings | `/admin/reglages` | toggles |
 | M11 | Audit log | `/admin/journal` | entries from the session |
 
-Status (2026-12-10): **partial**. The harness `visual/` covers P1–P5, B1–B5, D1–D6, S1, S2, F1–F5, A1,
-E1 (the `POST /voter` 429 page), M1–M11 (and N1 through every 390 px shot): 45 cases, 141 pictures. Still missing:
-E1's second state, the propose form with its 429 error (`rl_submit` 5/1h per visitor: six solved proofs of work
-per width); it comes in a next QA PR.
+Status (2026-12-11): **covered**. The harness `visual/` covers P1–P5, B1–B5, D1–D6, S1, S2, F1–F5, A1,
+E1 (the `POST /voter` 429 page and the propose form with its 429 error), M1–M11 (and N1 through every 390 px shot):
+46 cases, 144 pictures.
+E1's second state is the last case: a fresh visitor per width proposes five new dishes through the real form
+(the page's own proof of work and minimum fill time; "Non, c'est un autre plat" if the server lists similar
+dishes), then a sixth, which `rl_submit` (5/1h per visitor) refuses: the form comes back with its 429 error and
+the values typed. Per IP that is 3 (F4) + 3 × 5 = 18 accepted proposals, under `rl_submit_ip` (20/1h).
 P3 comes after P5 and D4: `visual/rewards.py` (a third `{ seed }` step) leaves fixed visitors one answer short of
 5, 25 and 30 (one per reward and width, `r<n>-<width>`), each with a single dish left (a skip on every other one),
 through the app's own vote path. The case clicks the first category as a player does: the live `POST /api/vote`
