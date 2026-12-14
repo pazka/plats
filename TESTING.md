@@ -148,9 +148,36 @@ block. Turn animations off (`prefers-reduced-motion: reduce`, already honoured b
 | M10 | Settings | `/admin/reglages` | toggles |
 | M11 | Audit log | `/admin/journal` | entries from the session |
 
-Status (2026-11-16): **partial**. The harness `visual/` covers P1, B1–B5, D1, D6, S1, F1, F3, A1, M1 (and N1
-through every 390 px shot): 19 cases, 57 pictures. The others (P2–P5, D2–D5, S2, F2, F4, F5, E1, M2–M11)
-need answers, a login or admin data and come in a next QA PR.
+Status (2026-12-11): **covered**. The harness `visual/` covers P1–P5, B1–B5, D1–D6, S1, S2, F1–F5, A1,
+E1 (the `POST /voter` 429 page and the propose form with its 429 error), M1–M11 (and N1 through every 390 px shot):
+46 cases, 144 pictures.
+E1's second state is the last case: a fresh visitor per width proposes five new dishes through the real form
+(the page's own proof of work and minimum fill time; "Non, c'est un autre plat" if the server lists similar
+dishes), then a sixth, which `rl_submit` (5/1h per visitor) refuses: the form comes back with its 429 error and
+the values typed. Per IP that is 3 (F4) + 3 × 5 = 18 accepted proposals, under `rl_submit_ip` (20/1h).
+P3 comes after P5 and D4: `visual/rewards.py` (a third `{ seed }` step) leaves fixed visitors one answer short of
+5, 25 and 30 (one per reward and width, `r<n>-<width>`), each with a single dish left (a skip on every other one),
+through the app's own vote path. The case clicks the first category as a player does: the live `POST /api/vote`
+answer of `static/app.js` reaches the reward ("Bien joué !"; "SUPER !" with the `neon` palette; "GÉNIAL !" with
+the badge "🥄 Commis de cuisine"), the loyalty card turns to the next five numbers and the end section shows. The
+milestone hides itself after 1.6 s (2.6 s): the case drops the page's timers of 1.5 s or more before its click, so
+the shot never depends on the machine's speed; the page code is unchanged.
+P5 and D4 come after the answered cases: `visual/imports.py` (a second `{ seed }` step) runs the app's own importer
+(`importer.run_import`, images on) on one fixed Wikidata answer ("Aligot", `Q900001`, a licensed PNG drawn by the
+script) through an `httpx.MockTransport`, so nothing leaves the container; then the fixed visitor "img" skips every
+other active dish, so its play page (P5) can only offer the Aligot. D4 is `/plat/aligot`.
+The writing cases come after every read-only case: F4 proposes one new dish per width through the real form
+(the page's own proof of work and minimum fill time), F5 proposes the same name again and picks "Oui, c'est
+celui-là" on the server's similar list, E1 sends refused answers (no valid token, nothing recorded) until the
+3 s per-visitor limit answers 429, then shoots the 429 page.
+The answered cases come last: after the read-only cases of the fresh seed, `visual/shoot.mjs` runs
+`visual/answers.py` in the throwaway container (`cases.mjs` `{ seed }` step). It answers through the app's own
+vote path (signed token + `services.record_vote`) as fixed visitors ("me": 7 answers and 1 skip; "done": skipped
+every dish; 4 others), merges "Spécialité test 34" into "33" with `services.merge_dishes`, and prints the signed
+cookies of "me" and "done" for the cases that set `visitor`. P2's next dish is random, so its text is pinned as in P1;
+S2 masks "Réponses par jour" (today's date).
+Admin cases use one session made in `visual/run.sh` by the app's own `auth.create_session` (a TOTP login
+per shot would hit the replay guard); M2 makes 3 failed logins (lockout at 5), which are the lines M11 shows.
 
 How it works:
 - `visual/run.sh IMAGE` starts the built image hardened (read-only, no caps, uid 10001, outbound HTTP to a
@@ -161,7 +188,11 @@ How it works:
   Every shot waits for `document.fonts.ready`: the display face (Abril Fatface, `app/static/fonts/`) is a
   web font and the fallback face must never be compared.
 - Masks (`visual/cases.mjs`): P1's dish title, description and region are replaced by fixed text and the
-  region is always shown (the server picks the dish at random); F3 hides `#pow-status`. S1 is the empty
+  region is always shown (the server picks the dish at random); F2 and F3 hide `#pow-status`; M5 hides the
+  line under the title (creation date); M11 hides the date and the salted IP hash of each line.
+- The app's CSP (`style-src 'self'`) refuses an injected `<style>`, so the harness lifts it for its own pages
+  (`Page.setBypassCSP`); a shot fails if the freeze/mask style is not in effect. Before 2026-12-07 it was
+  silently refused (masks and freeze did not apply); the 57 earlier baselines came out identical with it. S1 is the empty
   seed, so its "par jour" block has no date in it. Below 900 px the page background of a full-page shot
   stops: that is the screenshot method, not the page.
 - Comparison in Chrome (canvas): a pixel differs when a channel moves by more than 24; a case fails when
