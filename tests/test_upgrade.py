@@ -86,10 +86,10 @@ def _schema(conn):
 
 def test_fresh_database_schema_matches_snapshot(tmp_path):
     path = tmp_path / "fresh.sqlite3"
-    assert db.migrate(path) == 2
+    assert db.migrate(path) == 3
     conn = db.connect(path)
     try:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
         assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
         assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
         current = _schema(conn)
@@ -103,8 +103,8 @@ def test_fresh_database_schema_matches_snapshot(tmp_path):
 
 def test_migrate_is_idempotent(tmp_path):
     path = tmp_path / "x.sqlite3"
-    assert db.migrate(path) == 2
-    assert db.migrate(path) == 2
+    assert db.migrate(path) == 3
+    assert db.migrate(path) == 3
 
 
 # Produced by app.auth.hash_password (argon2-cffi 25.1.0 defaults). The owner's real admin hash was made the

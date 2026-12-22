@@ -155,10 +155,22 @@ def _add_saucisse_v2(conn: sqlite3.Connection) -> None:
     )
 
 
+def _add_curated_v3(conn: sqlite3.Connection) -> None:
+    """Owner request (2026-12-22): the catalogue is mostly cheeses, add cooked dishes. An existing
+    catalogue gets the hand-picked list once, here. An empty one stays empty, like before: it is
+    filled on demand (`python -m app.cli import-wikidata`, `import-curated`)."""
+    if conn.execute("SELECT 1 FROM dishes LIMIT 1").fetchone() is None:
+        return
+    from . import curated  # imported here: curated -> services -> db
+
+    curated.add_missing(conn)
+
+
 # Each migration: (version, sql, python hook or None). Never edit a released migration.
 MIGRATIONS = [
     (1, SCHEMA_V1, _seed_v1),
     (2, "", _add_saucisse_v2),
+    (3, "", _add_curated_v3),
 ]
 
 

@@ -41,7 +41,7 @@ def test_stylesheet_loads_nothing_from_outside(client):
 
 def test_healthz(client):
     body = client.get("/healthz").json()
-    assert body["status"] == "ok" and body["categories"] == 10 and body["schema"] == 2
+    assert body["status"] == "ok" and body["categories"] == 10 and body["schema"] == 3
 
 
 def test_xff_trusted_only_from_proxy(app, conn, dishes, no_think):
@@ -154,8 +154,8 @@ def test_migration_2_adds_saucisse_once(tmp_path):
         assert db.migrate(path) == 1
     finally:
         db.MIGRATIONS[:] = saved
-    assert db.migrate(path) == 2
-    assert db.migrate(path) == 2  # idempotent
+    assert db.migrate(path) == 3
+    assert db.migrate(path) == 3  # idempotent
     c = sqlite3.connect(path)
     rows = c.execute("SELECT slug, name, position, active FROM categories ORDER BY position").fetchall()
     assert len(rows) == 10 and rows[-1] == ("saucisse", "Saucisse", 10, 1)
