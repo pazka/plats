@@ -9,6 +9,8 @@ thanks for every answer, public statistics per dish.
 - Dish data: [Wikidata](https://www.wikidata.org) (CC0), which is mostly cheeses and protected products, plus a
   hand-picked list of cooked dishes, [`app/curated_dishes.json`](app/curated_dishes.json) (descriptions written for
   this project; added to an existing catalogue by migration 3, to an empty one by `python -m app.cli import-curated`).
+  The local cheeses of the Wikidata import that are not widely known are out of the game:
+  [`app/retired_dishes.json`](app/retired_dishes.json) (hidden by migration 4, no longer created by the import).
 
 ## Stack
 

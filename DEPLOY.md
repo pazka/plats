@@ -96,7 +96,7 @@ strips quotes itself if the file is used with `docker run --env-file`.
 | Edge | `/root/hosh-deploy/edge/traefik/dynamic/plats.yml` (router `plats@file`, resolver `le`, HSTS middleware) |
 | User / FS | uid 10001, read-only rootfs, tmpfs `/tmp`, `cap_drop: ALL`, `no-new-privileges` |
 | Volume | **`plats_plats-data`** → `/data`: `plats.sqlite3` (+WAL), `.secrets/`, `images/` (optional). Under `/var/lib/docker/volumes`, so in the monthly restic golden backup |
-| Health | **`GET /healthz`** → `{"status":"ok","schema":3,"active_dishes":N,"categories":10}` (Docker healthcheck too); `HEAD` supported |
+| Health | **`GET /healthz`** → `{"status":"ok","schema":4,"active_dishes":N,"categories":10}` (Docker healthcheck too); `HEAD` supported |
 | Migrations | automatic at start |
 | Logs | JSON lines on stdout (hosh-management AGENTS.md §11: `ts level service version event msg`, `req_id` = `X-Request-Id`), `ip_hash` only (no raw IP); requests are logged only on 5xx, 4xx under `/admin` or > 1 s (all of them with `LOG_LEVEL=debug`); Traefik's access log covers the host for CrowdSec |
 | Outbound | only the importer: `query.wikidata.org`, `fr.wikipedia.org` (+ `commons.wikimedia.org`, `upload.wikimedia.org` with `--images`) |
@@ -110,6 +110,11 @@ strips quotes itself if the file is used with `docker run --env-file`.
   the catalogue that existed then (skipping every dish already there by name or QID, whatever its status). A new
   entry in the file reaches the live catalogue with `... exec plats python -m app.cli import-curated` (idempotent,
   no network, one line in the admin journal); it never brings back a dish the admin hid or merged.
+- **Local cheeses taken out** (`app/retired_dishes.json`, owner request of 2026-12-22): migration 4 hid the 319 listed
+  dishes of the Wikidata import once (status `hidden`, answers kept, one `hide_retired` line in the admin journal);
+  the famous cheeses are not in the list. To put one back: Admin → Plats → status `hidden` → « Activer »; no later
+  start or import hides it again. The Wikidata import no longer creates a listed dish (`retired_skipped` in its
+  summary), so a rebuilt catalogue does not get them back.
 - **Backup**: `docker compose --env-file plats.env exec plats python -c "import sqlite3; sqlite3.connect('/data/plats.sqlite3').backup(sqlite3.connect('/data/backup.sqlite3'))"`
   then copy `/data/backup.sqlite3` and `/data/.secrets/` off the box. Admin → Export .xlsx too.
 - **Upgrade**: cut a release — it deploys itself (§1). Rollback: Actions → deploy → `rollback`.
