@@ -41,6 +41,8 @@ sudo hosh-deploy register plats            # validates compose hardening, pins i
 sudo hosh-deploy deploy plats vX.Y.Z       # first deploy writes the Traefik route once healthy
 sudo docker compose --project-directory /srv/plats --env-file /srv/plats/plats.env exec -T plats \
   python scripts/import_wikidata.py         # empty catalogue only (~3 min, ≈985 dishes; idempotent)
+sudo docker compose --project-directory /srv/plats --env-file /srv/plats/plats.env exec -T plats \
+  python -m app.cli import-curated          # empty catalogue only: the hand-picked dishes (no network; idempotent)
 ```
 GitHub key (only if the old one is lost): `ssh-keygen -q -t ed25519 -N '' -C hosh-deploy:plats -f /tmp/plats-deploy`,
 `sudo /home/pazka/MIGRATION/scripts/setup-hosh-deploy.sh key plats /tmp/plats-deploy.pub`,
@@ -94,7 +96,7 @@ strips quotes itself if the file is used with `docker run --env-file`.
 | Edge | `/root/hosh-deploy/edge/traefik/dynamic/plats.yml` (router `plats@file`, resolver `le`, HSTS middleware) |
 | User / FS | uid 10001, read-only rootfs, tmpfs `/tmp`, `cap_drop: ALL`, `no-new-privileges` |
 | Volume | **`plats_plats-data`** → `/data`: `plats.sqlite3` (+WAL), `.secrets/`, `images/` (optional). Under `/var/lib/docker/volumes`, so in the monthly restic golden backup |
-| Health | **`GET /healthz`** → `{"status":"ok","schema":2,"active_dishes":N,"categories":10}` (Docker healthcheck too); `HEAD` supported |
+| Health | **`GET /healthz`** → `{"status":"ok","schema":3,"active_dishes":N,"categories":10}` (Docker healthcheck too); `HEAD` supported |
 | Migrations | automatic at start |
 | Logs | JSON lines on stdout (hosh-management AGENTS.md §11: `ts level service version event msg`, `req_id` = `X-Request-Id`), `ip_hash` only (no raw IP); requests are logged only on 5xx, 4xx under `/admin` or > 1 s (all of them with `LOG_LEVEL=debug`); Traefik's access log covers the host for CrowdSec |
 | Outbound | only the importer: `query.wikidata.org`, `fr.wikipedia.org` (+ `commons.wikimedia.org`, `upload.wikimedia.org` with `--images`) |
@@ -102,7 +104,12 @@ strips quotes itself if the file is used with `docker run --env-file`.
 ## 4. Operations
 
 - **Re-import / update the catalogue**: `docker compose --env-file plats.env exec plats python scripts/import_wikidata.py`
-  or Admin → Plats → « Lancer l'import ». Idempotent; never un-hides a dish.
+  or Admin → Plats → « Lancer l'import ». Idempotent; never un-hides a dish. A dish added by hand under the same
+  name (curated list, admin form) gets the item's QID and keeps its text: no twin is created.
+- **Hand-picked dishes** (`app/curated_dishes.json`, source « ajouté par l'équipe »): migration 3 added them once to
+  the catalogue that existed then (skipping every dish already there by name or QID, whatever its status). A new
+  entry in the file reaches the live catalogue with `... exec plats python -m app.cli import-curated` (idempotent,
+  no network, one line in the admin journal); it never brings back a dish the admin hid or merged.
 - **Backup**: `docker compose --env-file plats.env exec plats python -c "import sqlite3; sqlite3.connect('/data/plats.sqlite3').backup(sqlite3.connect('/data/backup.sqlite3'))"`
   then copy `/data/backup.sqlite3` and `/data/.secrets/` off the box. Admin → Export .xlsx too.
 - **Upgrade**: cut a release — it deploys itself (§1). Rollback: Actions → deploy → `rollback`.

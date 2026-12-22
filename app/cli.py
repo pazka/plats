@@ -1,4 +1,4 @@
-"""Command line: `python -m app.cli {migrate,import-wikidata,set-admin}`."""
+"""Command line: `python -m app.cli {migrate,import-wikidata,import-curated,set-admin}`."""
 from __future__ import annotations
 
 import argparse
@@ -36,6 +36,23 @@ def cmd_import(args) -> int:
     except Exception as exc:  # noqa: BLE001 - details are in the JSON log line above
         print(json.dumps({"event": "import_failed", "error": f"{type(exc).__name__}: {exc}"}, ensure_ascii=False))
         return 1
+    print(json.dumps(summary, ensure_ascii=False))
+    return 0
+
+
+def cmd_import_curated(_args) -> int:
+    from . import curated, db
+    from .config import load_settings
+
+    settings = load_settings()
+    db.migrate(settings.db_path)
+    conn = db.connect(settings.db_path)
+    try:
+        with db.Tx(conn):
+            summary = curated.add_missing(conn)
+        db.audit(conn, "import_curated", json.dumps(summary))
+    finally:
+        conn.close()
     print(json.dumps(summary, ensure_ascii=False))
     return 0
 
@@ -127,6 +144,8 @@ def main(argv=None) -> int:
     p.add_argument("--no-enrich", action="store_true", help="don't fetch frwiki summaries for short descriptions")
     p.add_argument("--images", action="store_true", help="download Commons thumbnails (with licence) locally")
     p.set_defaults(func=cmd_import)
+    sub.add_parser("import-curated", help="add the hand-picked dishes that are missing (idempotent)"
+                   ).set_defaults(func=cmd_import_curated)
     p = sub.add_parser("set-admin", help="interactive: admin password + TOTP into an env file")
     p.add_argument("--env-file", required=True)
     p.set_defaults(func=cmd_set_admin)

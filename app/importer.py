@@ -220,6 +220,8 @@ def run_import(conn, *, client: httpx.Client, images_dir: Path, enrich: bool = T
             continue
         title = clean_title(it["label"])
         existing = conn.execute("SELECT * FROM dishes WHERE qid = ?", (it["qid"],)).fetchone()
+        if existing is None:
+            existing = _adopt_hand_added(conn, it["qid"], title, it["article"])
         desc = it["desc"][:MAX_DESCRIPTION]
         if desc:
             desc = desc[0].upper() + desc[1:]
@@ -265,6 +267,20 @@ def run_import(conn, *, client: httpx.Client, images_dir: Path, enrich: bool = T
                 changed = True
             summary["updated" if changed else "unchanged"] += 1
     return summary
+
+
+def _adopt_hand_added(conn, qid: str, title: str, article: str):
+    """A dish added by hand (curated list, admin form) under the same name gets the item's QID,
+    so the import does not create its twin. Its text stays as written (admin_edited)."""
+    twin = conn.execute(
+        "SELECT id FROM dishes WHERE qid IS NULL AND source = 'manual' AND title_norm = ? ORDER BY id LIMIT 1",
+        (title_norm(title),)).fetchone()
+    if twin is None:
+        return None
+    conn.execute(
+        "UPDATE dishes SET qid = ?, admin_edited = 1, wiki_url = CASE WHEN wiki_url = '' THEN ? ELSE wiki_url END"
+        " WHERE id = ?", (qid, article, twin["id"]))
+    return conn.execute("SELECT * FROM dishes WHERE id = ?", (twin["id"],)).fetchone()
 
 
 def _set_image(conn, dish_id: int, image: dict) -> None:
