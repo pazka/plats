@@ -6,7 +6,9 @@ thanks for every answer, public statistics per dish.
 
 - Product spec: [`BRIEF.md`](BRIEF.md)
 - Builder/agent instructions: [`CLAUDE.md`](CLAUDE.md)
-- Dish seed data: [Wikidata](https://www.wikidata.org) (CC0).
+- Dish data: [Wikidata](https://www.wikidata.org) (CC0), which is mostly cheeses and protected products, plus a
+  hand-picked list of cooked dishes, [`app/curated_dishes.json`](app/curated_dishes.json) (descriptions written for
+  this project; added to an existing catalogue by migration 3, to an empty one by `python -m app.cli import-curated`).
 
 ## Stack
 
@@ -28,6 +30,7 @@ python3.14 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest                       # test suite (no network needed)
 PLATS_DATA_DIR=./data PLATS_COOKIE_SECURE=0 .venv/bin/uvicorn --factory app.main:run --reload
 .venv/bin/python scripts/import_wikidata.py      # optional: load the Wikidata catalogue
+.venv/bin/python -m app.cli import-curated       # optional: add the hand-picked dishes (no network)
 ```
 
 Admin credentials for local use: `PLATS_LOCAL=1 scripts/set-admin.sh ./.env` then export the

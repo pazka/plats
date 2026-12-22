@@ -36,15 +36,26 @@ PRs, `main` and `agent/**` branches. `test (python 3.12|3.13|3.14|3.15)` runs py
 Existing suites: admin auth (argon2id + TOTP, replay, lockout, CSRF, session expiry), votes and tokens,
 proposer anti-abuse, rate limits, selection, text/moderation, export (no formula cells), importer against
 recorded Wikidata/frwiki fixtures (no network), security headers and **no external resources in pages**,
-migrations 1→2.
+migrations 1→3.
 
 `tests/test_upgrade.py` adds:
 - every admin route (GET and POST) → 303 to `/admin/login` without a session;
 - every public route → pinned status + content type; `/api/question` payload shape;
-- fresh-DB schema snapshot (`tests/fixtures/schema.json`), `user_version` 2, WAL, foreign keys,
+- fresh-DB schema snapshot (`tests/fixtures/schema.json`), `user_version` 3, WAL, foreign keys,
   idempotent migrate;
 - an admin hash made before the upgrade still verifies (else the owner is locked out); new hashes argon2id;
 - TOTP with a fixed secret and time gives the same code, accepted once.
+
+`tests/test_curated.py` covers the hand-picked dishes (`app/curated_dishes.json`):
+- the list itself: fields, lengths, no two entries for one dish (name, other names, QID, slug);
+- `curated.add_missing`: creates active dishes marked as hand-written, twice changes nothing, skips a dish already
+  there under the same name (accents, plural, article), under another listed name or under the same QID, and never
+  brings back a hidden, merged or rejected dish;
+- migration 3: an empty catalogue stays empty (so every test and the e2e seed keep their own dishes), an existing
+  one gets the list once, and a failing list leaves the database at version 2 with nothing added;
+- `python -m app.cli import-curated` (output, idempotence, audit line);
+- the Wikidata import next to hand-added dishes: same name → the dish gets the QID and keeps its text; a curated
+  dish with a QID is left as written; a visitor's proposal is not taken over.
 
 Regenerate the schema snapshot only together with a new migration:
 `UPDATE_SCHEMA_SNAPSHOT=1 python -m pytest tests/test_upgrade.py`.
