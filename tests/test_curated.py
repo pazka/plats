@@ -107,7 +107,7 @@ def test_the_whole_list_fits_a_catalogue(conn, dishes):
 
 def test_migration_3_leaves_an_empty_catalogue_empty(tmp_path):
     path = tmp_path / "fresh.sqlite3"
-    assert db.migrate(path) == 3
+    assert db.migrate(path) == 4
     conn = db.connect(path)
     try:
         assert conn.execute("SELECT COUNT(*) FROM dishes").fetchone()[0] == 0
@@ -126,14 +126,14 @@ def test_migration_3_adds_the_list_to_an_existing_catalogue_once(tmp_path):
         services.create_dish(conn, title=hidden_title, description="Caché par l'admin.", source="wikidata",
                              status="hidden")
         conn.execute("PRAGMA user_version = 2")
-        assert db.migrate(path) == 3
+        assert db.migrate(path) == 4
         assert conn.execute("SELECT COUNT(*) FROM dishes").fetchone()[0] == 2 + len(ENTRIES) - 1
         assert conn.execute("SELECT title FROM dishes WHERE id = ?", (kept,)).fetchone()["title"] == "Brie de Meaux"
         same = conn.execute("SELECT status FROM dishes WHERE title_norm = ?", (title_norm(hidden_title),)).fetchall()
         assert [r["status"] for r in same] == ["hidden"]
         assert conn.execute("SELECT COUNT(*) FROM dishes WHERE source = 'manual' AND status = 'active'"
                             ).fetchone()[0] == len(ENTRIES) - 1
-        assert db.migrate(path) == 3
+        assert db.migrate(path) == 4
         assert conn.execute("SELECT COUNT(*) FROM dishes").fetchone()[0] == 2 + len(ENTRIES) - 1
     finally:
         conn.close()

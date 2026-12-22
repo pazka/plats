@@ -1,6 +1,7 @@
 """SQLite access (WAL) and schema migrations, applied on start."""
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 from pathlib import Path
@@ -166,11 +167,23 @@ def _add_curated_v3(conn: sqlite3.Connection) -> None:
     curated.add_missing(conn)
 
 
+def _hide_retired_v4(conn: sqlite3.Connection) -> None:
+    """Owner request (2026-12-22): too many local cheeses. The listed dishes of the Wikidata
+    import are hidden once, here; the famous cheeses are not in the list. Nothing is deleted:
+    a hidden dish keeps its answers and Admin → Plats can activate it again."""
+    from . import retired  # imported here, like curated above
+
+    summary = retired.hide_listed(conn)
+    if summary["hidden"]:
+        audit(conn, "hide_retired", json.dumps(summary))
+
+
 # Each migration: (version, sql, python hook or None). Never edit a released migration.
 MIGRATIONS = [
     (1, SCHEMA_V1, _seed_v1),
     (2, "", _add_saucisse_v2),
     (3, "", _add_curated_v3),
+    (4, "", _hide_retired_v4),
 ]
 
 

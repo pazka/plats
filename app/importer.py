@@ -15,7 +15,7 @@ from urllib.parse import quote, unquote
 
 import httpx
 
-from . import __version__, db, services
+from . import __version__, db, retired, services
 from .text import basic_norm, title_norm
 
 log = logging.getLogger("plats.importer")
@@ -204,10 +204,11 @@ def _fetch_image(client: httpx.Client, images_dir: Path, qid: str, commons_url: 
 def run_import(conn, *, client: httpx.Client, images_dir: Path, enrich: bool = True,
                images: bool = False, progress=None) -> dict:
     summary = {"fetched": 0, "created": 0, "updated": 0, "unchanged": 0, "drinks_skipped": 0,
-               "non_dishes_skipped": 0, "enriched": 0, "images": 0, "enrich_http": {}}
+               "non_dishes_skipped": 0, "retired_skipped": 0, "enriched": 0, "images": 0, "enrich_http": {}}
     items = group_items(_sparql(client, DISHES_QUERY))
     drinks = {q for q in (_qid(b.get("item", {}).get("value", "")) for b in _sparql(client, DRINKS_QUERY)) if q}
     summary["fetched"] = len(items)
+    is_retired = retired.import_filter()
     now = int(time.time())
     for n, it in enumerate(sorted(items.values(), key=lambda i: i["qid"]), start=1):
         if progress and n % 50 == 0:
@@ -222,6 +223,9 @@ def run_import(conn, *, client: httpx.Client, images_dir: Path, enrich: bool = T
         existing = conn.execute("SELECT * FROM dishes WHERE qid = ?", (it["qid"],)).fetchone()
         if existing is None:
             existing = _adopt_hand_added(conn, it["qid"], title, it["article"])
+        if existing is None and is_retired(it["qid"], title):
+            summary["retired_skipped"] += 1  # a local cheese the owner took out: not created again
+            continue
         desc = it["desc"][:MAX_DESCRIPTION]
         if desc:
             desc = desc[0].upper() + desc[1:]
