@@ -6,7 +6,7 @@ python-multipart==0.0.34
 itsdangerous==2.2.0
 argon2-cffi==25.1.0
 pyotp==2.12.4
-rapidfuzz==3.14.7
+rapidfuzz==4.0.1
 xlsxwriter==3.3.5
 httpx==0.29.0
 qrcode==8.2
