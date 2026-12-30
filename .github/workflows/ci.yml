@@ -34,6 +34,8 @@ jobs:
       - uses: actions/checkout@v7
       - run: pip install --no-cache-dir -r requirements-dev.txt
       - run: python -m pytest -q
+      - name: Release pipeline tests (version guard of release.yml; need git, so not in the image build)
+        run: node --test .github/release/version.test.mjs
 
   image:
     needs: test
