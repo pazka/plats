@@ -697,7 +697,10 @@
  {
   "title": "Choucroute aux poissons",
   "description": "Chou fermenté cuit au riesling et garni de poissons (sandre, saumon, haddock) et parfois de fruits de mer, nappé d'un beurre blanc ; variante alsacienne de la choucroute.",
-  "region": "Alsace"
+  "region": "Alsace",
+  "aliases": [
+   "Choucroute de la mer"
+  ]
  },
  {
   "title": "Christophine farcie",
@@ -1179,7 +1182,10 @@
   "description": "Petits-gris, appelés cagouilles, mijotés dans une sauce au vin blanc, à l'ail, à la tomate et à la farce de porc ; spécialité des Charentes.",
   "region": "Charentes",
   "qid": "Q116765731",
-  "wiki_url": "https://fr.wikipedia.org/wiki/Escargots_%C3%A0_la_charentaise"
+  "wiki_url": "https://fr.wikipedia.org/wiki/Escargots_%C3%A0_la_charentaise",
+  "aliases": [
+   "Cagouilles à la charentaise"
+  ]
  },
  {
   "title": "Escargots à la provençale",
