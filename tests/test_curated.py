@@ -202,3 +202,15 @@ def test_wikidata_import_does_not_take_over_a_visitor_proposal(conn, tmp_path):
     services.create_dish(conn, title="Cassoulet", description="Proposé par un visiteur.", source="user")
     assert run_import(conn, tmp_path)["created"] == 4
     assert conn.execute("SELECT COUNT(*) FROM dishes WHERE title_norm = 'cassoulet'").fetchone()[0] == 2
+
+
+@pytest.mark.parametrize("live_title, listed_title", [
+    ("Cagouilles à la charentaise", "Escargots à la charentaise"),
+    ("Choucroute de la mer", "Choucroute aux poissons"),
+])
+def test_a_listed_dish_already_live_under_its_other_name_is_not_added_twice(conn, live_title, listed_title):
+    # pazka/hosh-management#108: these two are live under another name, without the list's QID.
+    services.create_dish(conn, title=live_title, description="Déjà au catalogue sous ce nom.", source="wikidata")
+    entry = next(e for e in ENTRIES if e["title"] == listed_title)
+    assert curated.add_missing(conn, [entry]) == {"listed": 1, "created": 0, "existing": 1}
+    assert titles(conn) == [live_title]
