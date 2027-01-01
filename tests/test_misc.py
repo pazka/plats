@@ -242,3 +242,13 @@ def test_result_after_a_form_post_is_a_receipt_with_a_slip(client, dishes, no_th
                     r'<span class="bar" data-pct="(\d+)"></span></li>', r.text)
     assert row and row.groups() == ("Gratin", "100", "100")
     assert "ont répondu comme toi" in r.text and "(Gratin)" in r.text
+
+
+def test_source_line_names_the_team_additions(client):
+    """#109: part of the list is written by the team, so the site no longer says all dish data is Wikidata's."""
+    import re
+    for path in ("/", "/a-propos"):
+        html = re.sub(r"\s+", " ", client.get(path).text)
+        assert "Données des plats : <a href=\"https://www.wikidata.org\">Wikidata</a> (CC0) et l'équipe du site." in html, path
+    about = re.sub(r"\s+", " ", client.get("/a-propos").text)
+    assert "complétée par des plats ajoutés par l'équipe" in about
